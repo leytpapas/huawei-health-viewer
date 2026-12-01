@@ -37,9 +37,10 @@
             <div id="range-message" class="range-message" role="status" aria-live="polite"></div>
           </div>
           <div class="chart-card card">
-            <div class="chart-heading"><div><span class="overline">MEASUREMENT OVER TIME</span><h3 id="chart-title">Heart rate</h3><p id="chart-summary"></p></div><div class="unit-pill" id="chart-unit">bpm</div></div>
-            <div class="chart-wrap"><canvas id="chart" role="img" aria-label="Measurement chart"></canvas><div id="empty-chart" hidden>No readings for this measurement in the selected range.</div></div>
-            <p class="chart-note">For readability, dense ranges show the minimum and maximum per chart pixel. The Excel download retains every reading.</p>
+            <div class="chart-heading"><div><span class="overline">MEASUREMENT OVER TIME</span><h3 id="chart-title">Heart rate</h3><p id="chart-summary"></p></div><div class="chart-actions"><button type="button" id="reset-zoom" class="secondary-button" disabled>Reset zoom</button><div class="unit-pill" id="chart-unit">bpm</div></div></div>
+            <div class="chart-wrap"><canvas id="chart" role="img" tabindex="0" aria-describedby="chart-instructions" aria-label="Measurement chart"></canvas><div id="chart-selection" hidden></div><div id="chart-tooltip" role="tooltip" hidden><strong id="tooltip-value"></strong><span id="tooltip-time"></span></div><div id="empty-chart" hidden>No readings for this measurement in the selected range.</div></div>
+            <p id="chart-feedback" class="chart-feedback" role="status" aria-live="polite"></p>
+            <p id="chart-instructions" class="chart-note">Drag across the chart to zoom in; hover over a point to see its measurement. With the chart focused, use arrow keys to inspect readings and + or − to zoom. Dense ranges show the minimum and maximum per pixel. The Excel download retains every reading in the selected dates.</p>
           </div>
           <div class="download card"><div><div class="section-heading"><span class="step">03</span><div><h3>Take it with you</h3><p>Download all supported measurements in your selected date range.</p></div></div></div><button id="download" type="button">Download Excel <span aria-hidden="true">↓</span></button></div>
         </section>

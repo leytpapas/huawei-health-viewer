@@ -51,10 +51,19 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 3px s
 .overline { font-size: 10px; color: #94a6a0; }
 .chart-heading h3 { margin: 8px 0 4px; }
 .chart-heading p { font-size: 12px; color: #8c9f98; margin: 0; }
+.chart-actions { display: flex; align-items: center; gap: 10px; }
+.secondary-button { color: #168d7d; background: #edf8f3; font-size: 12px; padding: 8px 11px; }
+.secondary-button:hover { background: #dcefe8; }
 .unit-pill { border: 1px solid #e1ebe6; padding: 7px 12px; color: #69827a; border-radius: 7px; font-size: 12px; }
-.chart-wrap { margin-top: 25px; width: 100%; min-height: 300px; }
-canvas { width: 100%; height: 300px; display: block; }
+.chart-wrap { position: relative; margin-top: 25px; width: 100%; min-height: 300px; }
+canvas { width: 100%; height: 300px; display: block; cursor: crosshair; touch-action: pan-y; }
+canvas:focus-visible { outline: 3px solid #9ed5c6; outline-offset: 2px; }
+#chart-selection { position: absolute; background: #168d7d26; border: 1px solid #168d7d; pointer-events: none; }
+#chart-tooltip { position: absolute; z-index: 1; display: grid; gap: 4px; max-width: 90%; padding: 9px 11px; border-radius: 8px; background: #172f39; color: white; font-size: 12px; box-shadow: 0 4px 12px #172f3926; pointer-events: none; white-space: nowrap; }
+#tooltip-time { color: #c3ded5; font-size: 11px; }
 #empty-chart { height: 300px; display: grid; place-items: center; color: #80928f; font-size: 14px; text-align: center; }
+.chart-feedback { color: #647d78; font-size: 12px; margin: 8px 0 0; }
+.chart-feedback:empty { display: none; }
 .chart-note { color: #99aba4; font-size: 11px; line-height: 1.5; margin: 12px 0 0; }
 .download { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 button { border: 0; cursor: pointer; background: #168d7d; color: white; font: inherit; font-size: 13px; font-weight: 700; padding: 13px 17px; border-radius: 9px; white-space: nowrap; }

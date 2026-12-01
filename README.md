@@ -20,6 +20,13 @@ dates between the earliest and latest supported measurements. You can plot a
 metric and download all supported metrics for the selected range. Dates use
 the measurement **start** time in UTC; both dates include the entire day.
 Ranges with no observations are allowed but cannot be downloaded.
+Drag horizontally across the chart to zoom into a time interval. Hover over a
+point (or tap it on a touchscreen) to see its original value and UTC timestamp;
+use **Reset zoom** to return to the selected date range. Changing the date range
+or measurement also resets the zoom. Zooming changes only the chart: Excel
+downloads still include all measurements in the selected dates.
+For keyboard navigation, focus the chart and use the left and right arrow keys
+to inspect readings. Press `+` or `-` to zoom around the selected reading.
 
 ## Publish on GitHub Pages
 
