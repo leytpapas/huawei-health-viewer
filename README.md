@@ -40,8 +40,9 @@ the raw points. Dense chart ranges show the raw minimum and maximum per pixel;
 zoom in to inspect individual readings. The line checkbox connects raw
 readings, but breaks at gaps greater than five minutes.
 
-The statistics table describes all raw readings for each complete period, not
-just the zoomed view. Its mean is reading-weighted rather than time-weighted.
+The statistics and comparison tables show each period's inclusive UTC start
+and end dates. Statistics describe all raw readings for each complete period,
+not just the zoomed view. The mean is reading-weighted rather than time-weighted.
 The comparison checkbox adds absolute differences from the reference period;
 values are rounded for display. Empty periods show no value statistics. This
 viewer is for exploration and cannot diagnose medical conditions or determine

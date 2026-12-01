@@ -295,7 +295,7 @@ function statisticsTable(differences) {
   table.append(caption);
   const head = document.createElement("thead");
   const headRow = document.createElement("tr");
-  for (const title of ["Period", ...STAT_FIELDS.map(([, title]) => title)]) {
+  for (const title of ["Period", "Start (UTC)", "End (UTC)", ...STAT_FIELDS.map(([, title]) => title)]) {
     const cell = document.createElement("th");
     cell.scope = "col";
     cell.textContent = title;
@@ -318,6 +318,11 @@ function statisticsTable(differences) {
     wrapper.append(swatch, document.createTextNode(period.name + (period.id === referencePeriod().id ? " (reference)" : "")));
     label.append(wrapper);
     row.append(label);
+    for (const date of [period.start, period.end]) {
+      const cell = document.createElement("td");
+      cell.textContent = date;
+      row.append(cell);
+    }
     for (const [key] of STAT_FIELDS) {
       const cell = document.createElement("td");
       let value = stats[key];
