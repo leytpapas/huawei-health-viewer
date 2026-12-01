@@ -27,7 +27,7 @@ self.onmessage = async ({ data }) => {
       }
       const metricIndex = data.metric + 2;
       const periods = data.periods.map((period) => {
-        const [start, end] = rangeTimestamps(period.start, period.end, bounds);
+        const [start, end] = rangeTimestamps(period.start, period.end, bounds, period.startClock, period.endClock);
         const selected = selectRows(rows, start, end);
         const points = [];
         for (const row of selected) if (row[metricIndex] !== null) points.push([row[0] - start, row[metricIndex]]);
@@ -42,7 +42,7 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ type: "compare", request: data.request, periods });
     } else if (data.type === "download") {
       if (!rows) throw new Error("Choose a ZIP first");
-      const [start, end] = rangeTimestamps(data.start, data.end, bounds);
+      const [start, end] = rangeTimestamps(data.start, data.end, bounds, data.startClock, data.endClock);
       const selected = selectRows(rows, start, end);
       self.postMessage({ type: "download", blob: createExcel(selected), count: selected.length, start: data.start, end: data.end });
     } else {

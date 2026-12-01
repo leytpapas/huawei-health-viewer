@@ -317,7 +317,7 @@ export class ChartView {
       const y = 370 + index * 22;
       ctx.fillStyle = layer.color; ctx.fillRect(12, y - 9, 12, 12);
       ctx.fillStyle = "#172f39";
-      ctx.fillText(`${layer.name}: ${layer.start} to ${layer.end} UTC`, 32, y);
+      ctx.fillText(`${layer.name}: ${layer.start} ${layer.startClock || "00:00:00"} to ${layer.end} ${layer.endClock || "23:59:59.999"} UTC`, 32, y);
     });
     ctx.fillStyle = "#647d78";
     const trend = this.options.mode === "readings" ? `${this.options.interval}-reading` : `${this.options.interval}-minute`;

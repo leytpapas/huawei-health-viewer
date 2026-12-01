@@ -232,7 +232,16 @@ export function utcDate(timestamp) {
   return new Date(timestamp).toISOString().slice(0, 10);
 }
 
-export function rangeTimestamps(start, end, bounds) {
+function clockMilliseconds(value) {
+  const match = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(value);
+  if (!match || Number(match[1]) > 23 || Number(match[2]) > 59 || Number(match[3] || 0) > 59) {
+    throw new Error("Enter valid UTC times");
+  }
+  return Number(match[1]) * 3600000 + Number(match[2]) * 60000 +
+    Number(match[3] || 0) * 1000 + Number((match[4] || "").padEnd(3, "0"));
+}
+
+export function rangeTimestamps(start, end, bounds, startClock = "", endClock = "") {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) {
     throw new Error("Enter both dates in the available range");
   }
@@ -244,7 +253,12 @@ export function rangeTimestamps(start, end, bounds) {
   if (start < bounds[0] || end > bounds[1] || start > end) {
     throw new Error("Choose a start and end within the available range, with start no later than end");
   }
-  return [first, last + 86400000];
+  const from = first + (startClock ? clockMilliseconds(startClock) : 0);
+  const through = last + (endClock ? clockMilliseconds(endClock) : 86399999);
+  if (from > through) {
+    throw new Error("Choose a start no later than the end");
+  }
+  return [from, through + 1];
 }
 
 export function selectRows(rows, start, end) {

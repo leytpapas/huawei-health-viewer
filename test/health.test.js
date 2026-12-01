@@ -62,6 +62,21 @@ test("date range is inclusive in UTC and constrained to available dates", () => 
   assert.throws(() => rangeTimestamps("2024-02-31", "2024-02-31", bounds), /valid dates/);
 });
 
+test("optional UTC times select inclusive endpoints, including a single instant", () => {
+  const day = Date.UTC(2024, 0, 2);
+  const bounds = ["2024-01-01", "2024-01-02"];
+  const rows = [day + 3599999, day + 3600000, day + 7200000, day + 7200001]
+    .map((time) => [time]);
+  const range = rangeTimestamps("2024-01-02", "2024-01-02", bounds, "01:00", "02:00:00");
+  assert.deepEqual(range, [day + 3600000, day + 7200001]);
+  assert.deepEqual(selectRows(rows, ...range), rows.slice(1, 3));
+  assert.deepEqual(rangeTimestamps("2024-01-02", "2024-01-02", bounds, "01:00", "01:00"), [day + 3600000, day + 3600001]);
+  assert.deepEqual(rangeTimestamps("2024-01-02", "2024-01-02", bounds), [day, day + 86400000]);
+  assert.deepEqual(rangeTimestamps("2024-01-01", "2024-01-02", bounds, "23:00", "01:00"), [day - 3600000, day + 3600001]);
+  assert.throws(() => rangeTimestamps("2024-01-02", "2024-01-02", bounds, "02:00", "01:00"), /start no later/);
+  assert.throws(() => rangeTimestamps("2024-01-02", "2024-01-02", bounds, "24:00", ""), /valid UTC times/);
+});
+
 test("Excel download includes dates, numbers and multiple sheets", async () => {
   const rows = [[one, one + 60000, 72, null, 20, null, null], [two, two, 80, 55, null, 97, 40]];
   const blob = createExcel(rows, 1);

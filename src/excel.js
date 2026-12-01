@@ -6,7 +6,7 @@ const NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 export function createExcel(rows, maxRows = MAX_ROWS) {
-  if (!rows.length) throw new Error("No measurements in the selected date range");
+  if (!rows.length) throw new Error("No measurements in the selected range");
   if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > MAX_ROWS) throw new Error("Invalid worksheet size");
   const sheetCount = Math.ceil(rows.length / maxRows);
   const chunks = [];

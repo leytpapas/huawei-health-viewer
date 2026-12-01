@@ -45,9 +45,10 @@ h2, h3 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
 .control-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 22px; }
 .control-grid label { display: grid; gap: 8px; color: #647d78; font-size: 12px; font-weight: 700; }
 .period-toolbar { margin-top: 22px; display: flex; justify-content: space-between; gap: 15px; align-items: end; }
-.period-toolbar > label, .period-row > label { display: grid; gap: 6px; color: #647d78; font-size: 12px; font-weight: 700; }
+.period-toolbar > label, .period-row > label, .period-datetime label { display: grid; gap: 6px; color: #647d78; font-size: 12px; font-weight: 700; }
 .period-toolbar > label { width: min(260px, 100%); }
 .period-row { display: grid; grid-template-columns: minmax(85px, 1fr) repeat(2, minmax(145px, 1.4fr)) 55px auto; gap: 10px; align-items: end; padding: 15px 0; border-bottom: 1px solid #e8efeb; }
+.period-datetime { display: grid; gap: 8px; }
 .period-name { color: #23453f; font-size: 13px; font-weight: 750; align-self: center; }
 .period-name small { color: #80928f; display: block; font-size: 10px; font-weight: 500; margin-top: 3px; }
 .period-row input[type="color"] { width: 44px; height: 43px; border: 1px solid #d9e5e0; border-radius: 8px; padding: 3px; background: #fff; cursor: pointer; }
@@ -66,7 +67,7 @@ th:first-child, td:first-child { text-align: left; }
 .table-period { display: inline-flex; align-items: center; gap: 7px; }
 .table-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .comparison-heading { margin-top: 22px; font-size: 14px; }
-input[type="date"], select { width: 100%; background: #fff; border: 1px solid #d9e5e0; border-radius: 8px; color: #24413a; padding: 11px; min-height: 43px; font: inherit; }
+input[type="date"], input[type="time"], select { width: 100%; background: #fff; border: 1px solid #d9e5e0; border-radius: 8px; color: #24413a; padding: 11px; min-height: 43px; font: inherit; }
 input:focus-visible, select:focus-visible, button:focus-visible { outline: 3px solid #9ed5c6; outline-offset: 2px; }
 .range-message { min-height: 18px; color: #8a5a35; font-size: 12px; margin-top: 10px; }
 .chart-heading { display: flex; justify-content: space-between; align-items: start; gap: 15px; }

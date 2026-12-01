@@ -185,6 +185,19 @@ function renderPeriods() {
         updatePeriods();
       });
     }
+    const timeInputs = [];
+    for (const [property, label] of [["startClock", "start"], ["endClock", "end"]]) {
+      const input = document.createElement("input");
+      input.type = "time";
+      input.step = "1";
+      input.value = period[property];
+      input.setAttribute("aria-label", `${period.name} ${label} time UTC`);
+      input.addEventListener("change", () => {
+        period[property] = input.value;
+        updatePeriods();
+      });
+      timeInputs.push(input);
+    }
     const color = document.createElement("input");
     color.type = "color";
     color.value = period.color;
@@ -204,7 +217,13 @@ function renderPeriods() {
       makeButton("↑", `Move ${period.name} toward the front`, () => movePeriod(index, 1), index === periods.length - 1),
       makeButton("Remove", `Remove ${period.name}`, () => removePeriod(period.id)),
     );
-    row.append(name, makeLabel("From", start), makeLabel("To", end), makeLabel("Color", color), buttons);
+    const from = document.createElement("div");
+    from.className = "period-datetime";
+    from.append(makeLabel("From", start), makeLabel("Time (UTC)", timeInputs[0]));
+    const to = document.createElement("div");
+    to.className = "period-datetime";
+    to.append(makeLabel("To", end), makeLabel("Time (UTC)", timeInputs[1]));
+    row.append(name, from, to, makeLabel("Color", color), buttons);
     list.append(row);
   });
 }
@@ -214,7 +233,8 @@ function addPeriod(start, end) {
   const id = nextId++;
   periods.push({
     id, name: `Period ${id}`, start: start ?? reference?.start ?? bounds[0],
-    end: end ?? reference?.start ?? bounds[1], color: COLORS[(id - 1) % COLORS.length],
+    end: end ?? reference?.start ?? bounds[1], startClock: "", endClock: "",
+    color: COLORS[(id - 1) % COLORS.length],
   });
   renderPeriods();
   updatePeriods();
@@ -256,7 +276,7 @@ function updatePeriods() {
     return;
   }
   try {
-    for (const period of periods) rangeTimestamps(period.start, period.end, bounds);
+    for (const period of periods) rangeTimestamps(period.start, period.end, bounds, period.startClock, period.endClock);
     const interval = Number(intervalInput.value);
     if (trendInput.checked && trendMode.value === "minutes" && (!Number.isInteger(interval) || interval < 1 || interval > 525600)) {
       throw new Error("Trend interval must be between 1 and 525,600 minutes");
@@ -266,7 +286,7 @@ function updatePeriods() {
     }
     $("#range-message").textContent = "Updating chart and statistics…";
     const message = {
-      type: "compare", periods: periods.map(({ id, start, end }) => ({ id, start, end })),
+      type: "compare", periods: periods.map(({ id, start, end, startClock, endClock }) => ({ id, start, end, startClock, endClock })),
       metric: Number(metricInput.value), trend: trendInput.checked, mode: trendMode.value, interval, request,
     };
     updateTimer = setTimeout(() => worker.postMessage(message), 120);
@@ -318,7 +338,7 @@ function statisticsTable(differences) {
     wrapper.append(swatch, document.createTextNode(period.name + (period.id === referencePeriod().id ? " (reference)" : "")));
     label.append(wrapper);
     row.append(label);
-    for (const date of [period.start, period.end]) {
+    for (const date of [`${period.start} ${period.startClock || "00:00:00"}`, `${period.end} ${period.endClock || "23:59:59.999"}`]) {
       const cell = document.createElement("td");
       cell.textContent = date;
       row.append(cell);
@@ -389,12 +409,12 @@ download.addEventListener("click", () => {
   const reference = referencePeriod();
   try {
     if (!reference) throw new Error("Add a period first");
-    rangeTimestamps(reference.start, reference.end, bounds);
+    rangeTimestamps(reference.start, reference.end, bounds, reference.startClock, reference.endClock);
     downloadBusy = true;
     updateDownloadState();
     download.firstChild.textContent = "Preparing Excel… ";
     setStatus("Preparing Excel locally. Large ranges may take a moment…");
-    worker.postMessage({ type: "download", start: reference.start, end: reference.end });
+    worker.postMessage({ type: "download", start: reference.start, end: reference.end, startClock: reference.startClock, endClock: reference.endClock });
   } catch (error) {
     setStatus(error.message, true);
   }

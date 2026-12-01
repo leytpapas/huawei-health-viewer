@@ -1,8 +1,8 @@
 # Health Timeline for Huawei Health
 
 A static, browser-only viewer for Huawei Health export ZIPs. It plots supported
-measurements and downloads an Excel time series for an inclusive UTC date
-range. The browser reads the ZIP locally; no health data is uploaded or saved
+measurements and downloads an Excel time series for an inclusive UTC date and
+time range. The browser reads the ZIP locally; no health data is uploaded or saved
 to a server. Closing or refreshing the page clears the in-memory data. The
 downloaded workbook is saved by your browser.
 
@@ -18,10 +18,15 @@ npm run dev
 Open the displayed local URL, select the Huawei export `.zip`, then choose
 dates between the earliest and latest supported measurements. Add as many
 comparison periods as needed; each can be edited, colored, moved back or
-forward, or removed. Periods align at midnight UTC on their start dates and
-use the same elapsed-time axis; shorter periods end earlier. Both dates include
-the entire day. If a start moves past its end, the end moves to the following
-day, or to the same day if the start is the last available day.
+forward, or removed. Optional start and end times are in UTC, inclusive, and
+can be specified to the second. Readings are selected by their start timestamp;
+an end time includes that exact instant, but not later fractions of a second.
+Leave a time blank to start at midnight or end at the last millisecond of that
+day, respectively. Periods align at their
+start times and use the same elapsed-time axis; shorter periods end earlier.
+If a start date moves past its end date, the end date moves to the following
+day, or to the same day if the start is the last available day. A start time
+later than the end time on the same day must be corrected before continuing.
 
 The earliest-added remaining period is the reference regardless of layer
 order. Excel downloads all supported **raw** measurements for that period.
@@ -41,8 +46,9 @@ zoom in to inspect individual readings. The line checkbox connects raw
 readings, but breaks at gaps greater than five minutes.
 
 The statistics and comparison tables show each period's inclusive UTC start
-and end dates. Statistics describe all raw readings for each complete period,
-not just the zoomed view. The mean is reading-weighted rather than time-weighted.
+and end dates and times. Statistics describe all raw readings for each complete
+period, not just the zoomed view. The mean is reading-weighted rather than
+time-weighted.
 The comparison checkbox adds absolute differences from the reference period;
 values are rounded for display. Empty periods show no value statistics. This
 viewer is for exploration and cannot diagnose medical conditions or determine
@@ -52,9 +58,9 @@ Use **Export PNG** to save the current visible graph and legend, including all
 periods; zoom affects the image but not Excel or statistics.
 Drag horizontally across the chart to zoom into a time interval. Hover over a
 point (or tap it on a touchscreen) to see its original value and UTC timestamp;
-use **Reset zoom** to return to the selected date range. Changing the date range
+use **Reset zoom** to return to the selected range. Changing the date, time,
 or measurement also resets the zoom. Zooming changes only the chart: Excel
-downloads still include all measurements in the selected dates.
+downloads still include all measurements in the selected range.
 For keyboard navigation, focus the chart and use the left and right arrow keys
 to inspect readings across periods. Press `+` or `-` to zoom around the
 selected reading.
