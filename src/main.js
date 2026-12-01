@@ -6,6 +6,8 @@ import { readDescriptions } from "./descriptions.js";
 
 const $ = (selector) => document.querySelector(selector);
 const fileInput = $("#zip-file");
+const passwordForm = $("#password-form");
+const passwordInput = $("#zip-password");
 const dropzone = $("#dropzone");
 const status = $("#status");
 const workspace = $("#workspace");
@@ -33,6 +35,7 @@ let downloadBusy = false;
 let updateTimer;
 let descriptions = null;
 let descriptionError = "";
+let pendingFile = null;
 
 for (const [index, metric] of METRICS.entries()) metricInput.add(new Option(metric.label, index));
 
@@ -73,8 +76,14 @@ function loadFile(file) {
   worker.onerror = (event) => {
     setStatus(`Processing failed: ${event.message || "worker error"}`, true);
     workspace.hidden = true;
+    passwordForm.hidden = true;
+    passwordInput.value = "";
+    pendingFile = null;
     worker.terminate();
   };
+  pendingFile = file;
+  passwordForm.hidden = true;
+  passwordInput.value = "";
   bounds = null;
   workspace.hidden = true;
   periods = [];
@@ -92,7 +101,14 @@ function loadFile(file) {
 function handleMessage(data) {
   if (data.type === "progress") {
     setStatus(data.message);
+  } else if (data.type === "password-required") {
+    passwordForm.hidden = false;
+    setStatus(data.message, true);
+    passwordInput.focus();
   } else if (data.type === "loaded") {
+    pendingFile = null;
+    passwordForm.hidden = true;
+    passwordInput.value = "";
     bounds = data.bounds;
     metricInput.value = "0";
     if (data.descriptionWorkbook) {
@@ -135,7 +151,12 @@ function handleMessage(data) {
     }
     updateDownloadState();
     download.firstChild.textContent = "Download Excel ";
-    if (data.operation === "load") workspace.hidden = true;
+    if (data.operation === "load") {
+      workspace.hidden = true;
+      pendingFile = null;
+      passwordForm.hidden = true;
+      passwordInput.value = "";
+    }
     setStatus(data.message, true);
   }
 }
@@ -418,6 +439,21 @@ function saveBlob(blob, filename) {
 }
 
 fileInput.addEventListener("change", () => { loadFile(fileInput.files[0]); fileInput.value = ""; });
+passwordForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!pendingFile || !passwordInput.value) return;
+  worker.postMessage({ type: "load", file: pendingFile, password: passwordInput.value });
+  passwordInput.value = "";
+  passwordForm.hidden = true;
+  setStatus("Unlocking ZIP locally…");
+});
+$("#cancel-password").addEventListener("click", () => {
+  worker?.terminate();
+  pendingFile = null;
+  passwordInput.value = "";
+  passwordForm.hidden = true;
+  setStatus("ZIP import cancelled.");
+});
 for (const event of ["dragenter", "dragover"]) dropzone.addEventListener(event, (e) => { e.preventDefault(); dropzone.classList.add("dragging"); });
 for (const event of ["dragleave", "drop"]) dropzone.addEventListener(event, (e) => { e.preventDefault(); dropzone.classList.remove("dragging"); });
 dropzone.addEventListener("drop", (event) => loadFile(event.dataTransfer.files[0]));

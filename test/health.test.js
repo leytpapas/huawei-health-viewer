@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { strToU8, strFromU8, unzipSync, zipSync } from "fflate";
-import { addRecords, dateBounds, finishRows, parsePoint, rangeTimestamps, readHealthZip, selectRows } from "../src/health.js";
+import { BlobWriter, TextReader, ZipWriter } from "@zip.js/zip.js";
+import { addRecords, dateBounds, finishRows, parsePoint, rangeTimestamps, readHealthZip, selectRows, ZipPasswordError } from "../src/health.js";
 import { createExcel } from "../src/excel.js";
 
 const point = (key, value, startTime, endTime = startTime + 60000) => ({ key, value, startTime, endTime });
@@ -66,6 +67,42 @@ test("reads the optional description workbook without counting it as health data
     "other/Health detail data-Data Field Description.xlsx": workbook,
   });
   await assert.rejects(readHealthZip(new Blob([duplicates])), /Multiple health detail description/);
+});
+
+test("unlocks AES and ZipCrypto entries, including mixed archives and descriptions", async () => {
+  const json = JSON.stringify([{ samplePoints: [point("DYNAMIC_HEART_RATE", '{"bpm":72}', one)] }]);
+  for (const zipCrypto of [false, true]) {
+    const writer = new ZipWriter(new BlobWriter(), { useWebWorkers: false });
+    await writer.add("health detail data.json", new TextReader(json), { password: "test-password", zipCrypto });
+    await writer.add("health detail data2.json", new TextReader(json));
+    await writer.add("Health detail data-Data Field Description.xlsx", new TextReader("example"), { password: "test-password", zipCrypto });
+    const archive = await writer.close();
+    await assert.rejects(readHealthZip(archive), ZipPasswordError);
+    await assert.rejects(readHealthZip(archive, () => {}, "wrong-password"), ZipPasswordError);
+    const result = await readHealthZip(archive, () => {}, "test-password");
+    assert.equal(result.files, 2);
+    assert.equal(result.rows.length, 1);
+    assert.equal(strFromU8(result.descriptionWorkbook), "example");
+  }
+});
+
+test("ignores unrelated encrypted entries and rejects damaged AES data", async () => {
+  const json = JSON.stringify([{ samplePoints: [point("DYNAMIC_HEART_RATE", '{"bpm":72}', one)] }]);
+  const mixed = new ZipWriter(new BlobWriter(), { useWebWorkers: false });
+  await mixed.add("health detail data.json", new TextReader(json));
+  await mixed.add("other.json", new TextReader("unrelated"), { password: "test-password" });
+  assert.equal((await readHealthZip(await mixed.close())).rows.length, 1);
+
+  const encrypted = new ZipWriter(new BlobWriter(), { useWebWorkers: false });
+  await encrypted.add("health detail data.json", new TextReader(json), { password: "test-password", level: 0 });
+  const bytes = new Uint8Array(await (await encrypted.close()).arrayBuffer());
+  const view = new DataView(bytes.buffer);
+  const directory = bytes.findIndex((value, index) => value === 0x50 && view.getUint32(index, true) === 0x02014b50);
+  assert.ok(directory > 0);
+  const compressedSize = view.getUint32(directory + 20, true);
+  const dataOffset = 30 + view.getUint16(26, true) + view.getUint16(28, true);
+  bytes[dataOffset + compressedSize - 1] ^= 1;
+  await assert.rejects(readHealthZip(new Blob([bytes]), () => {}, "test-password"), /Incorrect password or damaged/);
 });
 
 test("date range is inclusive in UTC and constrained to available dates", () => {

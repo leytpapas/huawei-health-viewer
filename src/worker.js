@@ -1,4 +1,4 @@
-import { dateBounds, readHealthZip, rangeTimestamps, selectRows } from "./health.js";
+import { dateBounds, readHealthZip, rangeTimestamps, selectRows, ZipPasswordError } from "./health.js";
 import { createExcel } from "./excel.js";
 import { medianTrend, readingMedianTrend, summarize } from "./comparison.js";
 
@@ -12,7 +12,7 @@ self.onmessage = async ({ data }) => {
       bounds = null;
       const result = await readHealthZip(data.file, ({ files }) => {
         self.postMessage({ type: "progress", message: `Reading health data… ${files} files processed` });
-      });
+      }, data.password);
       rows = result.rows;
       bounds = dateBounds(rows);
       self.postMessage({ type: "loaded", bounds, count: rows.length, files: result.files, seen: result.seen, descriptionWorkbook: result.descriptionWorkbook });
@@ -49,6 +49,10 @@ self.onmessage = async ({ data }) => {
       throw new Error("Unknown request");
     }
   } catch (error) {
-    self.postMessage({ type: "error", message: error.message, request: data.request, operation: data.type });
+    if (data.type === "load" && error instanceof ZipPasswordError) {
+      self.postMessage({ type: "password-required", message: error.message });
+    } else {
+      self.postMessage({ type: "error", message: error.message, request: data.request, operation: data.type });
+    }
   }
 };

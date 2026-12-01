@@ -22,6 +22,11 @@
             <strong>Choose your export ZIP</strong><span>or drag and drop it here</span><small>Huawei Health data export · .zip</small>
           </label>
           <input id="zip-file" type="file" accept=".zip,application/zip" class="visually-hidden" />
+          <form id="password-form" class="password-form" hidden>
+            <label for="zip-password">ZIP password</label>
+            <div><input id="zip-password" type="password" autocomplete="off" required /><button type="submit">Unlock ZIP</button><button id="cancel-password" type="button" class="secondary-button">Cancel</button></div>
+            <p>The password is used locally and is not saved.</p>
+          </form>
           <div class="privacy-note"><span aria-hidden="true">◇</span><p><strong>Your data stays on this device.</strong> The ZIP is processed in your browser and is not uploaded to a server.</p></div>
           <p id="status" role="status" aria-live="polite"></p>
         </section>

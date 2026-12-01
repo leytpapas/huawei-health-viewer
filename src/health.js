@@ -1,4 +1,8 @@
 import { Unzip, UnzipInflate } from "fflate";
+import {
+  BlobReader, ERR_INVALID_AUTHENTICATION_CODE, ERR_INVALID_COMPRESSED_DATA,
+  ERR_INVALID_CRC32, ERR_INVALID_PASSWORD, ERR_INVALID_UNCOMPRESSED_SIZE, ZipReader,
+} from "@zip.js/zip.js";
 
 export const METRICS = [
   { key: "heart_rate_bpm", label: "Heart rate", unit: "bpm" },
@@ -42,6 +46,13 @@ function isHealthFile(name) {
 
 function isDescriptionFile(name) {
   return /^health detail data\s*-\s*data field description\.xlsx$/i.test(name.split("/").pop());
+}
+
+export class ZipPasswordError extends Error {
+  constructor(message = "This ZIP requires a password.") {
+    super(message);
+    this.name = "ZipPasswordError";
+  }
 }
 
 export function metricIndexForKey(key) {
@@ -158,13 +169,13 @@ async function validateZip(file) {
         ? new TextDecoder("utf-8", { fatal: true }).decode(nameBytes)
         : Array.from(nameBytes, (byte) => String.fromCharCode(byte)).join("");
       if (isHealthFile(name) || isDescriptionFile(name)) {
-        if (flags & 1) throw new Error(`${name}: encrypted ZIP entries are not supported`);
-        if (compression !== 0 && compression !== 8) throw new Error(`${name}: unsupported compression method`);
+        const encrypted = Boolean(flags & 1);
+        if (compression !== 0 && compression !== 8 && !(encrypted && compression === 99)) throw new Error(`${name}: unsupported compression method`);
         if (compressedSize === 0xffffffff || originalSize === 0xffffffff) throw new Error(`${name}: ZIP64 entries are not supported`);
         const limit = isDescriptionFile(name) ? MAX_DESCRIPTION_BYTES : MAX_FILE_BYTES;
         if (originalSize > limit) throw new Error(`${name}: exceeds the ${limit / 1024 / 1024} MiB per-file limit`);
         if (files.has(name)) throw new Error(`${name}: duplicate ZIP entry`);
-        files.set(name, { checksum, originalSize });
+        files.set(name, { checksum, originalSize, encrypted });
       }
       position = end;
     }
@@ -174,8 +185,9 @@ async function validateZip(file) {
   throw new Error("Invalid or incomplete ZIP file");
 }
 
-export async function readHealthZip(file, progress = () => {}) {
+export async function readHealthZip(file, progress = () => {}, password) {
   const expectedFiles = await validateZip(file);
+  if ([...expectedFiles.values()].some((entry) => entry.encrypted) && !password) throw new ZipPasswordError();
   const intervals = new Map();
   let files = 0;
   let completed = 0;
@@ -183,11 +195,30 @@ export async function readHealthZip(file, progress = () => {}) {
   let descriptionWorkbook = null;
   let descriptionFiles = 0;
   let processed = 0;
+  const processData = (name, data, expected, description, checkCrc) => {
+    if (data.length !== expected.originalSize || (checkCrc && crc32(data) !== expected.checksum)) {
+      throw new Error(`${name}: ZIP integrity check failed`);
+    }
+    if (description) {
+      descriptionWorkbook = data;
+    } else {
+      try {
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(data).replace(/^\uFEFF/, "");
+        seen += addRecords(intervals, JSON.parse(text));
+      } catch (error) {
+        throw new Error(`${name}: ${error.message}`);
+      }
+      completed++;
+      progress({ files: completed, bytes: file.size });
+    }
+    processed++;
+  };
   const unzip = new Unzip((entry) => {
     const description = isDescriptionFile(entry.name);
     if (!description && !isHealthFile(entry.name)) return;
     const expected = expectedFiles.get(entry.name);
     if (!expected) throw new Error(`${entry.name}: missing or duplicate ZIP directory entry`);
+    if (expected.encrypted) return;
     expectedFiles.delete(entry.name);
     if (description) {
       if (++descriptionFiles > 1) throw new Error("Multiple health detail description workbooks found in the ZIP");
@@ -209,22 +240,7 @@ export async function readHealthZip(file, progress = () => {}) {
         data.set(part, offset);
         offset += part.length;
       }
-      if (length !== expected.originalSize || crc32(data) !== expected.checksum) {
-        throw new Error(`${entry.name}: ZIP integrity check failed`);
-      }
-      if (description) {
-        descriptionWorkbook = data;
-      } else {
-        try {
-          const text = new TextDecoder("utf-8", { fatal: true }).decode(data).replace(/^\uFEFF/, "");
-          seen += addRecords(intervals, JSON.parse(text));
-        } catch (error) {
-          throw new Error(`${entry.name}: ${error.message}`);
-        }
-        completed++;
-        progress({ files: completed, bytes: file.size });
-      }
-      processed++;
+      processData(entry.name, data, expected, description, true);
     };
     entry.start();
   });
@@ -239,6 +255,55 @@ export async function readHealthZip(file, progress = () => {}) {
     unzip.push(new Uint8Array(), true);
   } finally {
     reader.releaseLock();
+  }
+  if ([...expectedFiles.values()].some((entry) => entry.encrypted)) {
+    const zip = new ZipReader(new BlobReader(file), { useWebWorkers: false });
+    try {
+      for (const entry of await zip.getEntries()) {
+        const name = entry.filenameUTF8
+          ? new TextDecoder("utf-8", { fatal: true }).decode(entry.rawFilename)
+          : Array.from(entry.rawFilename, (byte) => String.fromCharCode(byte)).join("");
+        const expected = expectedFiles.get(name);
+        if (!expected?.encrypted) continue;
+        if (!entry.encrypted || !entry.getData) throw new Error(`${name}: invalid encrypted ZIP entry`);
+        if (entry.compressionMethod !== 0 && entry.compressionMethod !== 8) throw new Error(`${name}: unsupported compression method`);
+        expectedFiles.delete(name);
+        const description = isDescriptionFile(name);
+        if (description) {
+          if (++descriptionFiles > 1) throw new Error("Multiple health detail description workbooks found in the ZIP");
+        } else {
+          files++;
+        }
+        let length = 0;
+        const parts = [];
+        const output = new WritableStream({
+          write(chunk) {
+            length += chunk.length;
+            if (length > expected.originalSize) throw new Error(`${name}: ZIP integrity check failed`);
+            parts.push(chunk);
+          },
+        });
+        try {
+          await entry.getData(output, { password, checkCrc32: true, checkAuthenticationCode: true, useWebWorkers: false });
+        } catch (error) {
+          if (error.message === ERR_INVALID_PASSWORD) throw new ZipPasswordError("Incorrect ZIP password. Please try again.");
+          if (error.message === ERR_INVALID_AUTHENTICATION_CODE || (entry.zipCrypto &&
+              [ERR_INVALID_CRC32, ERR_INVALID_COMPRESSED_DATA, ERR_INVALID_UNCOMPRESSED_SIZE].includes(error.message))) {
+            throw new ZipPasswordError("Incorrect password or damaged encrypted ZIP data. Please check the password and try again.");
+          }
+          throw new Error(`${name}: ${error.message}`);
+        }
+        const data = new Uint8Array(length);
+        let offset = 0;
+        for (const part of parts) {
+          data.set(part, offset);
+          offset += part.length;
+        }
+        processData(name, data, expected, description, false);
+      }
+    } finally {
+      await zip.close();
+    }
   }
   if (!files) throw new Error("No health detail data JSON files found in the ZIP");
   if (processed !== files + descriptionFiles || expectedFiles.size) throw new Error("The ZIP contains incomplete health data files");

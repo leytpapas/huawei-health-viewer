@@ -16,7 +16,9 @@ npm run dev
 ```
 
 Open the displayed local URL, select the Huawei export `.zip`, then choose
-dates between the earliest and latest supported measurements. Add as many
+dates between the earliest and latest supported measurements. If relevant files
+are encrypted, enter the ZIP password when prompted; it is used locally and
+not saved. Encrypted relevant files must use the same password. Add as many
 comparison periods as needed; each can be edited, colored, moved back or
 forward, or removed. Optional start and end times are in UTC, inclusive, and
 can be specified to the second. Readings are selected by their start timestamp;
@@ -125,9 +127,11 @@ Excel's row limit are split into multiple sheets.
 The ZIP must be a complete, single-part, non-ZIP64 archive using stored or
 deflate compression. Each matching decompressed JSON file is limited to 256
 MiB. Large exports can require substantial browser memory and processing time;
-a modern desktop browser is recommended. Password-protected and unsupported
-archives will produce an error. The optional description workbook is limited to
-8 MiB, and each required XML file inside it is limited to 8 MiB.
+a modern desktop browser is recommended. Password-protected ZIPs using AES or
+traditional ZipCrypto are supported; other encryption methods are not.
+ZipCrypto is weak and should not be relied on to protect sensitive data.
+The optional description workbook is limited to 8 MiB, and each required XML
+file inside it is limited to 8 MiB.
 
 ## Checks
 

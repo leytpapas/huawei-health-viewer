@@ -10,6 +10,7 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@zip.js/zip.js": "^2.25.1",
     "fflate": "^0.8.2"
   },
   "devDependencies": {

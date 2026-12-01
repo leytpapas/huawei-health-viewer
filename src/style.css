@@ -32,6 +32,11 @@ h2, h3 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
 .dropzone > span:not(.upload-icon) { margin-top: 4px; }
 .dropzone small { margin-top: 13px; font-size: 11px; color: #a3b2ac; }
 .upload-icon { border: 1px solid #cce5db; background: #fff; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; color: #168d7d; font-size: 24px; }
+.password-form { margin: 0 0 20px; }
+.password-form label { display: block; margin-bottom: 6px; color: #647d78; font-size: 12px; font-weight: 700; }
+.password-form > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.password-form input { flex: 1 1 180px; min-width: 0; border: 1px solid #d9e5e0; border-radius: 8px; padding: 11px; font: inherit; }
+.password-form p { margin: 6px 0 0; color: #80928f; font-size: 12px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .privacy-note { display: flex; align-items: flex-start; gap: 10px; color: #59786d; font-size: 12px; }
 .privacy-note > span { font-size: 20px; color: #168d7d; line-height: 1; }
