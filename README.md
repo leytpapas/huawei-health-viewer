@@ -50,6 +50,12 @@ Ranges with no observations are allowed but cannot be downloaded.
 4. The included workflow tests, builds and deploys the static site on each push
    to `main`. The relative build paths support both user and project Pages URLs.
 
+The build and deployment are separate jobs to reduce an intermittent GitHub
+artifact-visibility race. If the deployment job still reports that the
+`github-pages` artifact cannot be found, re-run **only the failed deployment
+job** in GitHub Actions; do not re-run the successful build, which would upload
+another artifact with the same name.
+
 No backend, account, API key, or external runtime service is required. GitHub
 serves the site files to visitors; it does not receive their selected ZIPs.
 Review the deployed code and hosting provider's privacy policy before handling

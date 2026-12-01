@@ -1,3 +1,7 @@
+# vscode
+.vscode/
+.history/
+
 node_modules/
 dist/
 *.zip
