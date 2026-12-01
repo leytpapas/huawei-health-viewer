@@ -1,56 +1,69 @@
 import "./style.css";
 import { METRICS, rangeTimestamps } from "./health.js";
-import { lowerBound, nearestPoint, selectedRange } from "./chart.js";
+import { correctedEnd } from "./comparison.js";
+import { ChartView } from "./chart-view.js";
 
 const $ = (selector) => document.querySelector(selector);
 const fileInput = $("#zip-file");
 const dropzone = $("#dropzone");
 const status = $("#status");
 const workspace = $("#workspace");
-const startInput = $("#start-date");
-const endInput = $("#end-date");
 const metricInput = $("#metric");
+const trendInput = $("#show-trend");
+const trendMode = $("#trend-mode");
+const intervalInput = $("#trend-interval");
+const linesInput = $("#show-lines");
+const compareStats = $("#compare-stats");
 const download = $("#download");
-const canvas = $("#chart");
-const resetZoom = $("#reset-zoom");
-const tooltip = $("#chart-tooltip");
-const selection = $("#chart-selection");
+const imageButton = $("#export-image");
+const chart = new ChartView({
+  canvas: $("#chart"), empty: $("#empty-chart"), tooltip: $("#chart-tooltip"),
+  selection: $("#chart-selection"), feedback: $("#chart-feedback"), reset: $("#reset-zoom"),
+});
+const COLORS = ["#128c7c", "#e36c50", "#5668bb", "#b28a28", "#b05a9c", "#3384a8", "#638e39", "#ac6252"];
 let worker;
 let bounds;
 let request = 0;
-let currentPoints = [];
-let currentRange;
-let viewRange;
-let geometry;
-let drag;
-let keyboardIndex = null;
-let rangeCount = 0;
+let nextId = 1;
+let periods = [];
+let results = new Map();
 let rangePending = false;
 let downloadBusy = false;
+let updateTimer;
 
-for (const [index, metric] of METRICS.entries()) {
-  metricInput.add(new Option(metric.label, index));
-}
+for (const [index, metric] of METRICS.entries()) metricInput.add(new Option(metric.label, index));
 
 function setStatus(message, error = false) {
   status.textContent = message;
   status.classList.toggle("error", error);
 }
 
-function updateDownloadState() {
-  download.disabled = downloadBusy || rangePending || !rangeCount;
+function referencePeriod() {
+  return periods.reduce((first, period) => !first || period.id < first.id ? period : first, null);
 }
 
-function clearInteraction() {
-  drag = null;
-  keyboardIndex = null;
-  tooltip.hidden = true;
-  selection.hidden = true;
-  $("#chart-feedback").textContent = "";
+function updateDownloadState() {
+  const reference = referencePeriod();
+  download.disabled = downloadBusy || rangePending || !reference || !(results.get(reference.id)?.count);
+}
+
+function options() {
+  return { lines: linesInput.checked, trend: trendInput.checked, mode: trendMode.value, interval: Number(intervalInput.value) };
+}
+
+function layers() {
+  return periods.map((period) => ({ ...period, ...results.get(period.id) }));
+}
+
+function renderChart(resetZoom = true) {
+  const data = layers();
+  chart.setData(data, METRICS[Number(metricInput.value)], options(), resetZoom);
+  imageButton.disabled = !chart.geometry;
 }
 
 function loadFile(file) {
   if (!file) return;
+  clearTimeout(updateTimer);
   worker?.terminate();
   worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
   worker.onmessage = ({ data }) => handleMessage(data);
@@ -61,11 +74,12 @@ function loadFile(file) {
   };
   bounds = null;
   workspace.hidden = true;
-  currentPoints = [];
+  periods = [];
+  results = new Map();
+  nextId = 1;
   downloadBusy = false;
   rangePending = false;
-  rangeCount = 0;
-  clearInteraction();
+  chart.clearInteraction();
   setStatus(`Reading ${file.name} locally…`);
   worker.postMessage({ type: "load", file });
 }
@@ -75,46 +89,36 @@ function handleMessage(data) {
     setStatus(data.message);
   } else if (data.type === "loaded") {
     bounds = data.bounds;
-    for (const input of [startInput, endInput]) {
-      input.min = bounds[0];
-      input.max = bounds[1];
-    }
-    startInput.value = bounds[0];
-    endInput.value = bounds[1];
     metricInput.value = "0";
     $("#data-summary").textContent = `${data.count.toLocaleString()} time-series rows · ${data.files} health data files · ${bounds[0]} to ${bounds[1]} UTC`;
     setStatus("Export ready. All processing is local.");
     workspace.hidden = false;
-    updateRange();
-  } else if (data.type === "range") {
+    addPeriod(bounds[0], bounds[1]);
+  } else if (data.type === "compare") {
     if (data.request !== request) return;
-    currentPoints = data.points;
-    const metric = METRICS[Number(metricInput.value)];
-    $("#chart-title").textContent = metric.label;
-    $("#chart-unit").textContent = metric.unit || "value";
-    $("#chart-summary").textContent = `${data.points.length.toLocaleString()} readings · ${data.count.toLocaleString()} time-series rows`;
-    $("#range-message").textContent = data.count ? "" : "No measurements in this date range.";
-    rangeCount = data.count;
+    results = new Map(data.periods.map((period) => [period.id, period]));
     rangePending = false;
+    const readings = data.periods.reduce((sum, period) => sum + period.stats.count, 0);
+    $("#chart-title").textContent = METRICS[Number(metricInput.value)].label;
+    $("#chart-unit").textContent = METRICS[Number(metricInput.value)].unit || "value";
+    $("#chart-summary").textContent = `${readings.toLocaleString()} raw readings · ${periods.length} ${periods.length === 1 ? "period" : "periods"}`;
+    $("#range-message").textContent = readings ? "" : "No readings for this measurement in the selected periods.";
+    renderChart();
+    renderStatistics();
     updateDownloadState();
-    drawChart();
   } else if (data.type === "download") {
-    const url = URL.createObjectURL(data.blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `health_timeseries_${data.start}_${data.end}.xlsx`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    saveBlob(data.blob, `health_timeseries_${data.start}_${data.end}.xlsx`);
     downloadBusy = false;
     updateDownloadState();
     download.firstChild.textContent = "Download Excel ";
     setStatus(`Downloaded ${data.count.toLocaleString()} time-series rows.`);
   } else if (data.type === "error") {
-    if (data.operation === "range" && data.request !== request) return;
+    if (data.operation === "compare" && data.request !== request) return;
     if (data.operation === "download") downloadBusy = false;
-    if (data.operation === "range") {
+    if (data.operation === "compare") {
       rangePending = false;
-      rangeCount = 0;
+      results.clear();
+      $("#range-message").textContent = data.message;
     }
     updateDownloadState();
     download.firstChild.textContent = "Download Excel ";
@@ -123,232 +127,280 @@ function handleMessage(data) {
   }
 }
 
-function updateRange() {
-  if (!worker || !bounds) return;
-  request++;
-  clearInteraction();
-  resetZoom.disabled = true;
-  currentPoints = [];
-  geometry = null;
-  rangeCount = 0;
-  rangePending = true;
-  updateDownloadState();
-  try {
-    currentRange = rangeTimestamps(startInput.value, endInput.value, bounds);
-    viewRange = [...currentRange];
-    $("#range-message").textContent = "Updating chart…";
-    $("#chart").hidden = true;
-    $("#empty-chart").hidden = false;
-    $("#empty-chart").textContent = "Updating chart…";
-    worker.postMessage({
-      type: "range", start: startInput.value, end: endInput.value,
-      metric: Number(metricInput.value), request,
+function validDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < bounds[0] || value > bounds[1]) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+
+function makeLabel(text, input) {
+  const label = document.createElement("label");
+  label.append(text, input);
+  return label;
+}
+
+function makeButton(text, title, action, disabled = false) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "secondary-button";
+  button.textContent = text;
+  button.setAttribute("aria-label", title);
+  button.title = title;
+  button.disabled = disabled;
+  button.addEventListener("click", action);
+  return button;
+}
+
+function renderPeriods() {
+  const list = $("#period-list");
+  list.replaceChildren();
+  const reference = referencePeriod();
+  periods.forEach((period, index) => {
+    const row = document.createElement("div");
+    row.className = "period-row";
+    row.dataset.periodId = period.id;
+    const name = document.createElement("div");
+    name.className = "period-name";
+    name.textContent = period.name;
+    if (period.id === reference.id) {
+      const badge = document.createElement("small");
+      badge.textContent = "Reference / Excel";
+      name.append(badge);
+    }
+    const start = document.createElement("input");
+    const end = document.createElement("input");
+    for (const [input, property] of [[start, "start"], [end, "end"]]) {
+      input.type = "date";
+      input.required = true;
+      input.min = bounds[0];
+      input.max = bounds[1];
+      input.value = period[property];
+      input.setAttribute("aria-label", `${period.name} ${property} date`);
+      input.addEventListener("change", () => {
+        period[property] = input.value;
+        if (validDate(period.start) && validDate(period.end)) {
+          period.end = correctedEnd(period.start, period.end, bounds[1]);
+          end.value = period.end;
+        }
+        updatePeriods();
+      });
+    }
+    const color = document.createElement("input");
+    color.type = "color";
+    color.value = period.color;
+    color.setAttribute("aria-label", `${period.name} color`);
+    color.addEventListener("input", () => {
+      period.color = color.value;
+      if (!rangePending && results.size) {
+        chart.tooltip.hidden = true;
+        renderChart(false);
+        renderStatistics();
+      }
     });
-  } catch (error) {
-    currentPoints = [];
-    $("#range-message").textContent = error.message;
-    $("#chart-summary").textContent = "";
-    $("#empty-chart").hidden = false;
-    $("#empty-chart").textContent = "Choose a valid date range.";
-    $("#chart").hidden = true;
+    const buttons = document.createElement("div");
+    buttons.className = "period-buttons";
+    buttons.append(
+      makeButton("↓", `Move ${period.name} toward the back`, () => movePeriod(index, -1), index === 0),
+      makeButton("↑", `Move ${period.name} toward the front`, () => movePeriod(index, 1), index === periods.length - 1),
+      makeButton("Remove", `Remove ${period.name}`, () => removePeriod(period.id)),
+    );
+    row.append(name, makeLabel("From", start), makeLabel("To", end), makeLabel("Color", color), buttons);
+    list.append(row);
+  });
+}
+
+function addPeriod(start, end) {
+  const reference = referencePeriod();
+  const id = nextId++;
+  periods.push({
+    id, name: `Period ${id}`, start: start ?? reference?.start ?? bounds[0],
+    end: end ?? reference?.start ?? bounds[1], color: COLORS[(id - 1) % COLORS.length],
+  });
+  renderPeriods();
+  updatePeriods();
+}
+
+function removePeriod(id) {
+  periods = periods.filter((period) => period.id !== id);
+  renderPeriods();
+  updatePeriods();
+}
+
+function movePeriod(index, direction) {
+  const target = index + direction;
+  if (target < 0 || target >= periods.length) return;
+  [periods[index], periods[target]] = [periods[target], periods[index]];
+  renderPeriods();
+  if (!rangePending && results.size) {
+    chart.clearInteraction();
+    renderChart(false);
+    renderStatistics();
+  }
+}
+
+function updatePeriods() {
+  if (!worker || !bounds) return;
+  clearTimeout(updateTimer);
+  request++;
+  rangePending = true;
+  results = new Map();
+  updateDownloadState();
+  chart.setData([], METRICS[Number(metricInput.value)], options());
+  imageButton.disabled = true;
+  $("#statistics").replaceChildren();
+  $("#chart-summary").textContent = "";
+  if (!periods.length) {
     rangePending = false;
+    $("#range-message").textContent = "Add a period to view measurements.";
+    updateDownloadState();
+    return;
+  }
+  try {
+    for (const period of periods) rangeTimestamps(period.start, period.end, bounds);
+    const interval = Number(intervalInput.value);
+    if (trendInput.checked && trendMode.value === "minutes" && (!Number.isInteger(interval) || interval < 1 || interval > 525600)) {
+      throw new Error("Trend interval must be between 1 and 525,600 minutes");
+    }
+    if (trendInput.checked && trendMode.value === "readings" && (!Number.isInteger(interval) || interval < 1 || interval > 101 || interval % 2 !== 1)) {
+      throw new Error("Reading window must be an odd number from 1 to 101");
+    }
+    $("#range-message").textContent = "Updating chart and statistics…";
+    const message = {
+      type: "compare", periods: periods.map(({ id, start, end }) => ({ id, start, end })),
+      metric: Number(metricInput.value), trend: trendInput.checked, mode: trendMode.value, interval, request,
+    };
+    updateTimer = setTimeout(() => worker.postMessage(message), 120);
+  } catch (error) {
+    rangePending = false;
+    $("#range-message").textContent = error.message;
     updateDownloadState();
   }
 }
 
-function axisLabel(timestamp, duration) {
-  const iso = new Date(timestamp).toISOString();
-  if (duration >= 2 * 86400000) return iso.slice(0, 10);
-  return iso.slice(0, duration < 300000 ? 19 : 16).replace("T", " ");
+const STAT_FIELDS = [
+  ["count", "Readings"], ["mean", "Mean"], ["median", "Median"], ["min", "Min"], ["max", "Max"],
+];
+const formatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+
+function numberText(value, difference = false) {
+  if (value === null || value === undefined) return "—";
+  return `${difference && value > 0 ? "+" : ""}${formatter.format(value)}`;
 }
 
-function drawChart() {
-  const empty = $("#empty-chart");
-  canvas.hidden = currentPoints.length === 0;
-  empty.hidden = currentPoints.length !== 0;
-  empty.textContent = "No readings for this measurement in the selected range.";
-  if (!currentPoints.length) return;
-  const width = canvas.clientWidth;
-  const height = 300;
-  const ratio = window.devicePixelRatio || 1;
-  canvas.width = width * ratio;
-  canvas.height = height * ratio;
-  const ctx = canvas.getContext("2d");
-  ctx.scale(ratio, ratio);
-  const left = 55, right = 18, top = 14, bottom = 40;
-  const plotWidth = width - left - right, plotHeight = height - top - bottom;
-  const first = lowerBound(currentPoints, viewRange[0]);
-  const last = lowerBound(currentPoints, viewRange[1]);
-  let min = Infinity, max = -Infinity;
-  const buckets = new Map();
-  for (let i = first; i < last; i++) {
-    const [timestamp, value] = currentPoints[i];
-    min = Math.min(min, value);
-    max = Math.max(max, value);
-    const x = Math.min(Math.floor(plotWidth - 1), Math.max(0, Math.floor((timestamp - viewRange[0]) / (viewRange[1] - viewRange[0]) * plotWidth)));
-    const bucket = buckets.get(x);
-    if (bucket) { bucket[0] = Math.min(bucket[0], value); bucket[1] = Math.max(bucket[1], value); }
-    else buckets.set(x, [value, value]);
+function statisticsTable(differences) {
+  const table = document.createElement("table");
+  const caption = document.createElement("caption");
+  caption.className = "visually-hidden";
+  caption.textContent = differences ? "Raw statistics differences versus reference" : "Raw statistics by period";
+  table.append(caption);
+  const head = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const title of ["Period", ...STAT_FIELDS.map(([, title]) => title)]) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = title;
+    headRow.append(cell);
   }
-  const padding = (max - min) * 0.1 || Math.max(1, Math.abs(max) * 0.1);
-  min -= padding;
-  max += padding;
-  geometry = { left, top, width: plotWidth, height: plotHeight, min, max };
-  const y = (value) => top + (max - value) / (max - min) * plotHeight;
-  ctx.font = "12px system-ui, sans-serif";
-  ctx.fillStyle = "#71838a";
-  ctx.textAlign = "right";
-  ctx.strokeStyle = "#e8eeee";
-  for (let i = 0; i <= 4; i++) {
-    const value = min + (max - min) * i / 4;
-    const py = y(value);
-    ctx.beginPath(); ctx.moveTo(left, py); ctx.lineTo(width - right, py); ctx.stroke();
-    ctx.fillText(Number(value.toFixed(1)).toString(), left - 9, py + 4);
+  head.append(headRow);
+  table.append(head);
+  const body = document.createElement("tbody");
+  const baseline = results.get(referencePeriod()?.id)?.stats;
+  for (const period of periods) {
+    const stats = results.get(period.id)?.stats;
+    if (!stats) continue;
+    const row = document.createElement("tr");
+    const label = document.createElement("td");
+    const wrapper = document.createElement("span");
+    wrapper.className = "table-period";
+    const swatch = document.createElement("span");
+    swatch.className = "table-swatch";
+    swatch.style.backgroundColor = period.color;
+    wrapper.append(swatch, document.createTextNode(period.name + (period.id === referencePeriod().id ? " (reference)" : "")));
+    label.append(wrapper);
+    row.append(label);
+    for (const [key] of STAT_FIELDS) {
+      const cell = document.createElement("td");
+      let value = stats[key];
+      if (differences) value = value === null || baseline?.[key] == null ? null : value - baseline[key];
+      cell.textContent = numberText(value, differences);
+      row.append(cell);
+    }
+    body.append(row);
   }
-  ctx.strokeStyle = "#128c7c";
-  ctx.fillStyle = "#128c7c";
-  ctx.lineWidth = 1.5;
-  for (const [x, [low, high]] of buckets) {
-    const px = left + x;
-    ctx.beginPath(); ctx.moveTo(px, y(low)); ctx.lineTo(px, y(high)); ctx.stroke();
-    ctx.fillRect(px - 1.5, y(low) - 1.5, 3, 3);
-  }
-  ctx.fillStyle = "#71838a";
-  ctx.textAlign = "left";
-  const duration = viewRange[1] - viewRange[0];
-  ctx.fillText(axisLabel(viewRange[0], duration), left, height - 12);
-  ctx.textAlign = "right";
-  ctx.fillText(axisLabel(viewRange[1] - 1, duration), width - right, height - 12);
-  canvas.setAttribute("aria-label", `${METRICS[Number(metricInput.value)].label}, ${last - first} readings in the visible UTC time range`);
+  table.append(body);
+  const container = document.createElement("div");
+  container.className = "table-wrap";
+  container.append(table);
+  return container;
 }
 
-function pointerPosition(event) {
-  const rect = canvas.getBoundingClientRect();
-  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+function renderStatistics() {
+  const container = $("#statistics");
+  container.replaceChildren();
+  if (!results.size || !periods.length) return;
+  container.append(statisticsTable(false));
+  if (compareStats.checked) {
+    const title = document.createElement("h4");
+    title.className = "comparison-heading";
+    title.textContent = `Difference versus ${referencePeriod().name} (raw values)`;
+    container.append(title, statisticsTable(true));
+  }
 }
 
-function showPoint(point) {
-  const metric = METRICS[Number(metricInput.value)];
-  $("#tooltip-value").textContent = `${point.value}${metric.unit ? ` ${metric.unit}` : ""}`;
-  $("#tooltip-time").textContent = `${new Date(point.timestamp).toISOString().replace("T", " ").replace("Z", "")} UTC`;
-  tooltip.hidden = false;
-  tooltip.style.left = `${Math.max(0, Math.min(canvas.clientWidth - tooltip.offsetWidth, point.x + 12))}px`;
-  tooltip.style.top = `${Math.max(0, Math.min(canvas.clientHeight - tooltip.offsetHeight, point.y - tooltip.offsetHeight - 8))}px`;
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
-
-function showNearest(event) {
-  if (!geometry) return;
-  const { x, y } = pointerPosition(event);
-  const point = nearestPoint(currentPoints, viewRange, geometry, x, y);
-  if (point) showPoint(point);
-  else tooltip.hidden = true;
-}
-
-function showKeyboardPoint() {
-  const [timestamp, value] = currentPoints[keyboardIndex];
-  const x = geometry.left + (timestamp - viewRange[0]) / (viewRange[1] - viewRange[0]) * geometry.width;
-  const y = geometry.top + (geometry.max - value) / (geometry.max - geometry.min) * geometry.height;
-  showPoint({ timestamp, value, x, y });
-  $("#chart-feedback").textContent = `${$("#tooltip-value").textContent}, ${$("#tooltip-time").textContent}`;
-}
-
-canvas.addEventListener("pointerdown", (event) => {
-  if (!geometry || (event.pointerType === "mouse" && event.button !== 0)) return;
-  const { x, y } = pointerPosition(event);
-  if (x < geometry.left || x > geometry.left + geometry.width || y < geometry.top || y > geometry.top + geometry.height) return;
-  drag = { pointerId: event.pointerId, startX: x };
-  keyboardIndex = null;
-  tooltip.hidden = true;
-  $("#chart-feedback").textContent = "";
-  canvas.setPointerCapture(event.pointerId);
-});
-canvas.addEventListener("pointermove", (event) => {
-  if (drag?.pointerId === event.pointerId) {
-    const { x } = pointerPosition(event);
-    const end = Math.max(geometry.left, Math.min(geometry.left + geometry.width, x));
-    selection.hidden = false;
-    selection.style.left = `${Math.min(drag.startX, end)}px`;
-    selection.style.top = `${geometry.top}px`;
-    selection.style.width = `${Math.abs(drag.startX - end)}px`;
-    selection.style.height = `${geometry.height}px`;
-  } else if (!drag && event.pointerType !== "touch") {
-    showNearest(event);
-  }
-});
-canvas.addEventListener("pointerup", (event) => {
-  if (drag?.pointerId !== event.pointerId) return;
-  const { x } = pointerPosition(event);
-  const next = selectedRange(viewRange, geometry.left, geometry.width, drag.startX, x);
-  drag = null;
-  selection.hidden = true;
-  if (!next) {
-    showNearest(event);
-    return;
-  }
-  if (lowerBound(currentPoints, next[0]) === lowerBound(currentPoints, next[1])) {
-    $("#chart-feedback").textContent = "No readings in that area. Select another interval.";
-    return;
-  }
-  viewRange = next;
-  resetZoom.disabled = viewRange[0] === currentRange[0] && viewRange[1] === currentRange[1];
-  drawChart();
-});
-canvas.addEventListener("pointercancel", () => { drag = null; selection.hidden = true; });
-canvas.addEventListener("pointerleave", () => { if (!drag) tooltip.hidden = true; });
-canvas.addEventListener("blur", () => { tooltip.hidden = true; });
-canvas.addEventListener("keydown", (event) => {
-  if (!geometry || !viewRange) return;
-  const first = lowerBound(currentPoints, viewRange[0]);
-  const last = lowerBound(currentPoints, viewRange[1]);
-  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-    event.preventDefault();
-    const direction = event.key === "ArrowLeft" ? -1 : 1;
-    keyboardIndex = keyboardIndex === null
-      ? (direction > 0 ? first : last - 1)
-      : Math.max(first, Math.min(last - 1, keyboardIndex + direction));
-    showKeyboardPoint();
-  } else if (["+", "=", "-", "_"].includes(event.key)) {
-    event.preventDefault();
-    if (keyboardIndex === null) keyboardIndex = first + Math.floor((last - first) / 2);
-    const zoomIn = event.key === "+" || event.key === "=";
-    const duration = viewRange[1] - viewRange[0];
-    const total = currentRange[1] - currentRange[0];
-    const span = zoomIn ? Math.max(1, Math.ceil(duration / 2)) : Math.min(total, duration * 2);
-    const limit = zoomIn ? viewRange : currentRange;
-    const start = Math.max(limit[0], Math.min(limit[1] - span, currentPoints[keyboardIndex][0] - Math.floor(span / 2)));
-    viewRange = [start, start + span];
-    resetZoom.disabled = viewRange[0] === currentRange[0] && viewRange[1] === currentRange[1];
-    drawChart();
-    showKeyboardPoint();
-  }
-});
-resetZoom.addEventListener("click", () => {
-  clearInteraction();
-  viewRange = [...currentRange];
-  resetZoom.disabled = true;
-  drawChart();
-});
 
 fileInput.addEventListener("change", () => { loadFile(fileInput.files[0]); fileInput.value = ""; });
 for (const event of ["dragenter", "dragover"]) dropzone.addEventListener(event, (e) => { e.preventDefault(); dropzone.classList.add("dragging"); });
 for (const event of ["dragleave", "drop"]) dropzone.addEventListener(event, (e) => { e.preventDefault(); dropzone.classList.remove("dragging"); });
 dropzone.addEventListener("drop", (event) => loadFile(event.dataTransfer.files[0]));
-for (const input of [startInput, endInput, metricInput]) input.addEventListener("change", updateRange);
+$("#add-period").addEventListener("click", () => addPeriod());
+metricInput.addEventListener("change", updatePeriods);
+trendInput.addEventListener("change", () => { intervalInput.disabled = trendMode.disabled = !trendInput.checked; updatePeriods(); });
+trendMode.addEventListener("change", () => {
+  const readings = trendMode.value === "readings";
+  $("#trend-value-label").textContent = readings ? "Median window (readings)" : "Median interval (minutes)";
+  intervalInput.max = readings ? "101" : "525600";
+  intervalInput.step = readings ? "2" : "1";
+  intervalInput.value = readings ? "5" : "1";
+  updatePeriods();
+});
+intervalInput.addEventListener("change", updatePeriods);
+linesInput.addEventListener("change", () => { if (!rangePending && results.size) renderChart(false); });
+compareStats.addEventListener("change", renderStatistics);
 window.addEventListener("resize", () => {
-  if (!workspace.hidden && currentPoints.length) {
-    clearInteraction();
-    drawChart();
+  if (!workspace.hidden && !rangePending && results.size) {
+    chart.clearInteraction();
+    renderChart(false);
   }
 });
 download.addEventListener("click", () => {
+  const reference = referencePeriod();
   try {
-    rangeTimestamps(startInput.value, endInput.value, bounds);
+    if (!reference) throw new Error("Add a period first");
+    rangeTimestamps(reference.start, reference.end, bounds);
     downloadBusy = true;
     updateDownloadState();
     download.firstChild.textContent = "Preparing Excel… ";
     setStatus("Preparing Excel locally. Large ranges may take a moment…");
-    worker.postMessage({ type: "download", start: startInput.value, end: endInput.value });
+    worker.postMessage({ type: "download", start: reference.start, end: reference.end });
   } catch (error) {
     setStatus(error.message, true);
+  }
+});
+imageButton.addEventListener("click", async () => {
+  try {
+    imageButton.disabled = true;
+    saveBlob(await chart.exportImage(), "health_comparison.png");
+  } catch (error) {
+    setStatus(error.message, true);
+  } finally {
+    imageButton.disabled = !chart.geometry;
   }
 });

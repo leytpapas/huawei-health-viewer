@@ -28,21 +28,27 @@
         <section id="workspace" hidden>
           <div class="workspace-header"><div><div class="eyebrow"><span></span> YOUR HEALTH, IN CONTEXT</div><h2>Your timeline</h2><p id="data-summary"></p></div><div class="ready-badge">● &nbsp; Data ready</div></div>
           <div class="controls card">
-            <div class="section-heading"><span class="step">02</span><div><h3>Choose a time frame</h3><p>Dates are in UTC and include the whole end day.</p></div></div>
-            <div class="control-grid">
-              <label>From <input id="start-date" type="date" required /></label>
-              <label>To <input id="end-date" type="date" required /></label>
-              <label>Measurement <select id="metric"></select></label>
+            <div class="section-heading"><span class="step">02</span><div><h3>Choose periods to compare</h3><p>Dates are in UTC and include the whole end day. Layers are ordered back to front.</p></div></div>
+            <div class="period-toolbar"><label>Measurement <select id="metric"></select></label><button id="add-period" type="button" class="secondary-button">Add period +</button></div>
+            <div id="period-list"></div>
+            <div class="chart-options">
+              <label><input id="show-trend" type="checkbox" checked /> Show median trend</label>
+              <label>Trend window <select id="trend-mode"><option value="minutes">Time intervals</option><option value="readings">Number of readings</option></select></label>
+              <label><span id="trend-value-label">Median interval (minutes)</span> <input id="trend-interval" type="number" min="1" max="525600" step="1" value="1" /></label>
+              <label><input id="show-lines" type="checkbox" /> Connect raw points</label>
+              <label><input id="compare-stats" type="checkbox" /> Compare statistics</label>
             </div>
+            <p class="option-note">Raw readings are never filtered; zoom in to inspect individual readings in dense regions. The dashed median trend does not identify or remove outliers. This viewer cannot diagnose medical conditions.</p>
             <div id="range-message" class="range-message" role="status" aria-live="polite"></div>
           </div>
           <div class="chart-card card">
-            <div class="chart-heading"><div><span class="overline">MEASUREMENT OVER TIME</span><h3 id="chart-title">Heart rate</h3><p id="chart-summary"></p></div><div class="chart-actions"><button type="button" id="reset-zoom" class="secondary-button" disabled>Reset zoom</button><div class="unit-pill" id="chart-unit">bpm</div></div></div>
+            <div class="chart-heading"><div><span class="overline">MEASUREMENT OVER TIME</span><h3 id="chart-title">Heart rate</h3><p id="chart-summary"></p></div><div class="chart-actions"><button type="button" id="export-image" class="secondary-button" disabled>Export PNG</button><button type="button" id="reset-zoom" class="secondary-button" disabled>Reset zoom</button><div class="unit-pill" id="chart-unit">bpm</div></div></div>
             <div class="chart-wrap"><canvas id="chart" role="img" tabindex="0" aria-describedby="chart-instructions" aria-label="Measurement chart"></canvas><div id="chart-selection" hidden></div><div id="chart-tooltip" role="tooltip" hidden><strong id="tooltip-value"></strong><span id="tooltip-time"></span></div><div id="empty-chart" hidden>No readings for this measurement in the selected range.</div></div>
             <p id="chart-feedback" class="chart-feedback" role="status" aria-live="polite"></p>
-            <p id="chart-instructions" class="chart-note">Drag across the chart to zoom in; hover over a point to see its measurement. With the chart focused, use arrow keys to inspect readings and + or − to zoom. Dense ranges show the minimum and maximum per pixel. The Excel download retains every reading in the selected dates.</p>
+            <p id="chart-instructions" class="chart-note">Periods align by elapsed time from midnight UTC on their start dates. Drag to zoom; hover or use arrow keys to inspect raw readings. Use + or − to zoom with the keyboard. Dense ranges show the raw minimum and maximum per pixel. Connected raw lines break at gaps over five minutes.</p>
           </div>
-          <div class="download card"><div><div class="section-heading"><span class="step">03</span><div><h3>Take it with you</h3><p>Download all supported measurements in your selected date range.</p></div></div></div><button id="download" type="button">Download Excel <span aria-hidden="true">↓</span></button></div>
+          <div class="statistics card"><h3>Period statistics</h3><p>Computed from all raw readings for each complete period, not the zoomed view. Mean is reading-weighted, not time-weighted.</p><div id="statistics"></div></div>
+          <div class="download card"><div><div class="section-heading"><span class="step">03</span><div><h3>Take it with you</h3><p>Excel includes all supported raw measurements for the earliest-added remaining period.</p></div></div></div><button id="download" type="button">Download Excel <span aria-hidden="true">↓</span></button></div>
         </section>
       </main>
       <footer><span>Health Timeline</span><span>Made for your data, not for your data collection.</span></footer>

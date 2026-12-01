@@ -16,17 +16,47 @@ npm run dev
 ```
 
 Open the displayed local URL, select the Huawei export `.zip`, then choose
-dates between the earliest and latest supported measurements. You can plot a
-metric and download all supported metrics for the selected range. Dates use
-the measurement **start** time in UTC; both dates include the entire day.
+dates between the earliest and latest supported measurements. Add as many
+comparison periods as needed; each can be edited, colored, moved back or
+forward, or removed. Periods align at midnight UTC on their start dates and
+use the same elapsed-time axis; shorter periods end earlier. Both dates include
+the entire day. If a start moves past its end, the end moves to the following
+day, or to the same day if the start is the last available day.
+
+The earliest-added remaining period is the reference regardless of layer
+order. Excel downloads all supported **raw** measurements for that period.
 Ranges with no observations are allowed but cannot be downloaded.
+
+Raw readings are never filtered or replaced. The optional dashed median trend
+is enabled by default and shows the median of readings in each elapsed-time
+interval, one minute by default; change the interval or turn it off. A
+one-minute interval can still summarize multiple readings in that minute.
+Alternatively, choose a centered median over a configurable odd number of
+readings (five by default in that mode). At the edges of a series or a gap
+over five minutes, the window uses only available readings on the same side
+of the gap; a one-reading window reproduces the raw values.
+The trend is not an outlier detector and can hide short-lived changes; inspect
+the raw points. Dense chart ranges show the raw minimum and maximum per pixel;
+zoom in to inspect individual readings. The line checkbox connects raw
+readings, but breaks at gaps greater than five minutes.
+
+The statistics table describes all raw readings for each complete period, not
+just the zoomed view. Its mean is reading-weighted rather than time-weighted.
+The comparison checkbox adds absolute differences from the reference period;
+values are rounded for display. Empty periods show no value statistics. This
+viewer is for exploration and cannot diagnose medical conditions or determine
+whether a spike is an artifact.
+
+Use **Export PNG** to save the current visible graph and legend, including all
+periods; zoom affects the image but not Excel or statistics.
 Drag horizontally across the chart to zoom into a time interval. Hover over a
 point (or tap it on a touchscreen) to see its original value and UTC timestamp;
 use **Reset zoom** to return to the selected date range. Changing the date range
 or measurement also resets the zoom. Zooming changes only the chart: Excel
 downloads still include all measurements in the selected dates.
 For keyboard navigation, focus the chart and use the left and right arrow keys
-to inspect readings. Press `+` or `-` to zoom around the selected reading.
+to inspect readings across periods. Press `+` or `-` to zoom around the
+selected reading.
 
 ## Publish on GitHub Pages
 
