@@ -15,7 +15,7 @@ self.onmessage = async ({ data }) => {
       });
       rows = result.rows;
       bounds = dateBounds(rows);
-      self.postMessage({ type: "loaded", bounds, count: rows.length, files: result.files, seen: result.seen });
+      self.postMessage({ type: "loaded", bounds, count: rows.length, files: result.files, seen: result.seen, descriptionWorkbook: result.descriptionWorkbook });
     } else if (data.type === "compare") {
       if (!rows) throw new Error("Choose a ZIP first");
       if (!Number.isInteger(data.metric) || data.metric < 0 || data.metric > 4) throw new Error("Invalid measurement");

@@ -47,6 +47,8 @@ h2, h3 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
 .period-toolbar { margin-top: 22px; display: flex; justify-content: space-between; gap: 15px; align-items: end; }
 .period-toolbar > label, .period-row > label, .period-datetime label { display: grid; gap: 6px; color: #647d78; font-size: 12px; font-weight: 700; }
 .period-toolbar > label { width: min(260px, 100%); }
+.measurement-description { margin-top: 12px; color: #647d78; font-size: 12px; line-height: 1.5; }
+.measurement-description ul { margin: 4px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
 .period-row { display: grid; grid-template-columns: minmax(85px, 1fr) repeat(2, minmax(145px, 1.4fr)) 55px auto; gap: 10px; align-items: end; padding: 15px 0; border-bottom: 1px solid #e8efeb; }
 .period-datetime { display: grid; gap: 8px; }
 .period-name { color: #23453f; font-size: 13px; font-weight: 750; align-self: center; }

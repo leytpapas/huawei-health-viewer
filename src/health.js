@@ -21,6 +21,7 @@ const SPECS = {
 };
 
 const MAX_FILE_BYTES = 256 * 1024 * 1024;
+const MAX_DESCRIPTION_BYTES = 8 * 1024 * 1024;
 const MAX_DIRECTORY_BYTES = 64 * 1024 * 1024;
 const MIN_EXCEL_TIME = Date.UTC(1900, 0, 1);
 const MAX_EXCEL_TIME = Date.UTC(10000, 0, 1);
@@ -37,6 +38,14 @@ function crc32(data) {
 
 function isHealthFile(name) {
   return /^health detail data.*\.json$/i.test(name.split("/").pop());
+}
+
+function isDescriptionFile(name) {
+  return /^health detail data\s*-\s*data field description\.xlsx$/i.test(name.split("/").pop());
+}
+
+export function metricIndexForKey(key) {
+  return SPECS[key]?.[0];
 }
 
 export function parsePoint(point) {
@@ -148,11 +157,12 @@ async function validateZip(file) {
       const name = flags & 0x800
         ? new TextDecoder("utf-8", { fatal: true }).decode(nameBytes)
         : Array.from(nameBytes, (byte) => String.fromCharCode(byte)).join("");
-      if (isHealthFile(name)) {
+      if (isHealthFile(name) || isDescriptionFile(name)) {
         if (flags & 1) throw new Error(`${name}: encrypted ZIP entries are not supported`);
         if (compression !== 0 && compression !== 8) throw new Error(`${name}: unsupported compression method`);
         if (compressedSize === 0xffffffff || originalSize === 0xffffffff) throw new Error(`${name}: ZIP64 entries are not supported`);
-        if (originalSize > MAX_FILE_BYTES) throw new Error(`${name}: exceeds the 256 MiB per-file limit`);
+        const limit = isDescriptionFile(name) ? MAX_DESCRIPTION_BYTES : MAX_FILE_BYTES;
+        if (originalSize > limit) throw new Error(`${name}: exceeds the ${limit / 1024 / 1024} MiB per-file limit`);
         if (files.has(name)) throw new Error(`${name}: duplicate ZIP entry`);
         files.set(name, { checksum, originalSize });
       }
@@ -170,18 +180,27 @@ export async function readHealthZip(file, progress = () => {}) {
   let files = 0;
   let completed = 0;
   let seen = 0;
+  let descriptionWorkbook = null;
+  let descriptionFiles = 0;
+  let processed = 0;
   const unzip = new Unzip((entry) => {
-    if (!isHealthFile(entry.name)) return;
+    const description = isDescriptionFile(entry.name);
+    if (!description && !isHealthFile(entry.name)) return;
     const expected = expectedFiles.get(entry.name);
     if (!expected) throw new Error(`${entry.name}: missing or duplicate ZIP directory entry`);
     expectedFiles.delete(entry.name);
-    files++;
+    if (description) {
+      if (++descriptionFiles > 1) throw new Error("Multiple health detail description workbooks found in the ZIP");
+    } else {
+      files++;
+    }
     let length = 0;
     const parts = [];
     entry.ondata = (error, chunk, final) => {
       if (error) throw new Error(`${entry.name}: ${error.message}`);
       length += chunk.length;
-      if (length > MAX_FILE_BYTES) throw new Error(`${entry.name}: exceeds the 256 MiB per-file limit`);
+      const limit = description ? MAX_DESCRIPTION_BYTES : MAX_FILE_BYTES;
+      if (length > limit) throw new Error(`${entry.name}: exceeds the ${limit / 1024 / 1024} MiB per-file limit`);
       parts.push(chunk);
       if (!final) return;
       const data = new Uint8Array(length);
@@ -193,14 +212,19 @@ export async function readHealthZip(file, progress = () => {}) {
       if (length !== expected.originalSize || crc32(data) !== expected.checksum) {
         throw new Error(`${entry.name}: ZIP integrity check failed`);
       }
-      try {
-        const text = new TextDecoder("utf-8", { fatal: true }).decode(data).replace(/^\uFEFF/, "");
-        seen += addRecords(intervals, JSON.parse(text));
-      } catch (error) {
-        throw new Error(`${entry.name}: ${error.message}`);
+      if (description) {
+        descriptionWorkbook = data;
+      } else {
+        try {
+          const text = new TextDecoder("utf-8", { fatal: true }).decode(data).replace(/^\uFEFF/, "");
+          seen += addRecords(intervals, JSON.parse(text));
+        } catch (error) {
+          throw new Error(`${entry.name}: ${error.message}`);
+        }
+        completed++;
+        progress({ files: completed, bytes: file.size });
       }
-      completed++;
-      progress({ files: completed, bytes: file.size });
+      processed++;
     };
     entry.start();
   });
@@ -217,10 +241,10 @@ export async function readHealthZip(file, progress = () => {}) {
     reader.releaseLock();
   }
   if (!files) throw new Error("No health detail data JSON files found in the ZIP");
-  if (completed !== files || expectedFiles.size) throw new Error("The ZIP contains incomplete health data files");
+  if (processed !== files + descriptionFiles || expectedFiles.size) throw new Error("The ZIP contains incomplete health data files");
   if (!seen) throw new Error("No supported measurements found in the health detail data");
   const rows = finishRows(intervals);
-  return { rows, files, seen };
+  return { rows, files, seen, descriptionWorkbook };
 }
 
 export function dateBounds(rows) {

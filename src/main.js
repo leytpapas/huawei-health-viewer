@@ -2,6 +2,7 @@ import "./style.css";
 import { METRICS, rangeTimestamps } from "./health.js";
 import { correctedEnd } from "./comparison.js";
 import { ChartView } from "./chart-view.js";
+import { readDescriptions } from "./descriptions.js";
 
 const $ = (selector) => document.querySelector(selector);
 const fileInput = $("#zip-file");
@@ -30,6 +31,8 @@ let results = new Map();
 let rangePending = false;
 let downloadBusy = false;
 let updateTimer;
+let descriptions = null;
+let descriptionError = "";
 
 for (const [index, metric] of METRICS.entries()) metricInput.add(new Option(metric.label, index));
 
@@ -76,6 +79,8 @@ function loadFile(file) {
   workspace.hidden = true;
   periods = [];
   results = new Map();
+  descriptions = null;
+  descriptionError = "";
   nextId = 1;
   downloadBusy = false;
   rangePending = false;
@@ -90,6 +95,14 @@ function handleMessage(data) {
   } else if (data.type === "loaded") {
     bounds = data.bounds;
     metricInput.value = "0";
+    if (data.descriptionWorkbook) {
+      try {
+        descriptions = readDescriptions(data.descriptionWorkbook);
+      } catch (error) {
+        descriptionError = `Could not read the export's measurement descriptions: ${error.message}`;
+      }
+    }
+    renderDescription();
     $("#data-summary").textContent = `${data.count.toLocaleString()} time-series rows · ${data.files} health data files · ${bounds[0]} to ${bounds[1]} UTC`;
     setStatus("Export ready. All processing is local.");
     workspace.hidden = false;
@@ -125,6 +138,29 @@ function handleMessage(data) {
     if (data.operation === "load") workspace.hidden = true;
     setStatus(data.message, true);
   }
+}
+
+function renderDescription() {
+  const container = $("#measurement-description");
+  container.replaceChildren();
+  if (descriptionError) {
+    container.textContent = descriptionError;
+    return;
+  }
+  const entries = descriptions?.[Number(metricInput.value)] ?? [];
+  if (!entries.length) {
+    container.textContent = "No description for this measurement was found in the export.";
+    return;
+  }
+  const title = document.createElement("strong");
+  title.textContent = "Descriptions from the export";
+  const list = document.createElement("ul");
+  for (const entry of entries) {
+    const item = document.createElement("li");
+    item.textContent = `${entry.key}: ${entry.text}`;
+    list.append(item);
+  }
+  container.append(title, list);
 }
 
 function validDate(value) {
@@ -386,7 +422,7 @@ for (const event of ["dragenter", "dragover"]) dropzone.addEventListener(event, 
 for (const event of ["dragleave", "drop"]) dropzone.addEventListener(event, (e) => { e.preventDefault(); dropzone.classList.remove("dragging"); });
 dropzone.addEventListener("drop", (event) => loadFile(event.dataTransfer.files[0]));
 $("#add-period").addEventListener("click", () => addPeriod());
-metricInput.addEventListener("change", updatePeriods);
+metricInput.addEventListener("change", () => { renderDescription(); updatePeriods(); });
 trendInput.addEventListener("change", () => { intervalInput.disabled = trendMode.disabled = !trendInput.checked; updatePeriods(); });
 trendMode.addEventListener("change", () => {
   const readings = trendMode.value === "readings";

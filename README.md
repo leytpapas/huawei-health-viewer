@@ -107,7 +107,9 @@ sensitive data.
 
 ## Data and limitations
 
-Only files named `health detail data*.json` inside the ZIP are read. Supported
+The viewer reads files named `health detail data*.json` and, when present,
+`Health detail data-Data Field Description.xlsx` inside the ZIP. Descriptions
+are the export's own field remarks and may be brief or unavailable. Supported
 measurements are dynamic and resting heart rate, stress score, blood oxygen
 saturation, and VO2 max. Other sections such as sleep, activities, routes and
 alerts are not included. Huawei's duplicate representations are deduplicated
@@ -124,7 +126,8 @@ The ZIP must be a complete, single-part, non-ZIP64 archive using stored or
 deflate compression. Each matching decompressed JSON file is limited to 256
 MiB. Large exports can require substantial browser memory and processing time;
 a modern desktop browser is recommended. Password-protected and unsupported
-archives will produce an error.
+archives will produce an error. The optional description workbook is limited to
+8 MiB, and each required XML file inside it is limited to 8 MiB.
 
 ## Checks
 

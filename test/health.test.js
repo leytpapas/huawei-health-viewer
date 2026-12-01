@@ -51,6 +51,23 @@ test("reads supported files in ZIP and rejects invalid or incomplete archives", 
   await assert.rejects(readHealthZip(new Blob([corrupt])), /integrity check failed/);
 });
 
+test("reads the optional description workbook without counting it as health data", async () => {
+  const json = JSON.stringify([{ samplePoints: [point("DYNAMIC_HEART_RATE", '{"bpm":72}', one)] }]);
+  const name = "Health detail data & description/Health detail data-Data Field Description.xlsx";
+  const workbook = strToU8("workbook bytes");
+  const zip = zipSync({ "health detail data.json": strToU8(json), [name]: workbook });
+  const result = await readHealthZip(new Blob([zip]));
+  assert.equal(result.files, 1);
+  assert.deepEqual(result.descriptionWorkbook, workbook);
+  const withoutWorkbook = await readHealthZip(new Blob([zipSync({ "health detail data.json": strToU8(json) })]));
+  assert.equal(withoutWorkbook.descriptionWorkbook, null);
+  const duplicates = zipSync({
+    "health detail data.json": strToU8(json), [name]: workbook,
+    "other/Health detail data-Data Field Description.xlsx": workbook,
+  });
+  await assert.rejects(readHealthZip(new Blob([duplicates])), /Multiple health detail description/);
+});
+
 test("date range is inclusive in UTC and constrained to available dates", () => {
   const rows = [[one, one, 1], [two, two, 2], [two + 86399999, two, 3]];
   const bounds = dateBounds(rows);
