@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.zip
+*.xlsx
+*.ods
+*.xls
+*.csv
+health detail data*.json
+Health detail data*.json
+Health detail data & description/
+HUAWEI_HEALTH*/
+.DS_Store
