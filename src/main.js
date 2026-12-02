@@ -64,6 +64,9 @@ function layers() {
 function renderChart(resetZoom = true) {
   const data = layers();
   chart.setData(data, METRICS[Number(metricInput.value)], options(), resetZoom);
+  const readings = chart.layers.reduce((sum, layer) => sum + layer.stats.count, 0);
+  const count = chart.layers.length;
+  $("#chart-summary").textContent = `${readings.toLocaleString()} raw readings · ${count} visible ${count === 1 ? "period" : "periods"}`;
   imageButton.disabled = !chart.geometry;
 }
 
@@ -130,7 +133,6 @@ function handleMessage(data) {
     const readings = data.periods.reduce((sum, period) => sum + period.stats.count, 0);
     $("#chart-title").textContent = METRICS[Number(metricInput.value)].label;
     $("#chart-unit").textContent = METRICS[Number(metricInput.value)].unit || "value";
-    $("#chart-summary").textContent = `${readings.toLocaleString()} raw readings · ${periods.length} ${periods.length === 1 ? "period" : "periods"}`;
     $("#range-message").textContent = readings ? "" : "No readings for this measurement in the selected periods.";
     renderChart();
     renderStatistics();
@@ -269,7 +271,18 @@ function renderPeriods() {
     });
     const buttons = document.createElement("div");
     buttons.className = "period-buttons";
+    const visibility = makeButton("", `Show ${period.name} on chart`, () => {
+      period.visible = !period.visible;
+      visibility.setAttribute("aria-pressed", String(period.visible));
+      visibility.title = `${period.visible ? "Hide" : "Show"} ${period.name} on chart`;
+      if (!rangePending && results.size) renderChart();
+    });
+    visibility.classList.add("period-visibility");
+    visibility.setAttribute("aria-pressed", String(period.visible));
+    visibility.title = `${period.visible ? "Hide" : "Show"} ${period.name} on chart`;
+    visibility.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M3 3l18 18"/></svg>';
     buttons.append(
+      visibility,
       makeButton("↓", `Move ${period.name} toward the back`, () => movePeriod(index, -1), index === 0),
       makeButton("↑", `Move ${period.name} toward the front`, () => movePeriod(index, 1), index === periods.length - 1),
       makeButton("Remove", `Remove ${period.name}`, () => removePeriod(period.id)),
@@ -290,7 +303,7 @@ function addPeriod(start, end) {
   const id = nextId++;
   periods.push({
     id, name: `Period ${id}`, start: start ?? reference?.start ?? bounds[0],
-    end: end ?? reference?.start ?? bounds[1], startClock: "", endClock: "",
+    end: end ?? reference?.start ?? bounds[1], startClock: "", endClock: "", visible: true,
     color: COLORS[(id - 1) % COLORS.length],
   });
   renderPeriods();

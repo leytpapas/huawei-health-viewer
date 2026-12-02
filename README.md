@@ -20,7 +20,9 @@ dates between the earliest and latest supported measurements. If relevant files
 are encrypted, enter the ZIP password when prompted; it is used locally and
 not saved. Encrypted relevant files must use the same password. Add as many
 comparison periods as needed; each can be edited, colored, moved back or
-forward, or removed. Optional start and end times are in UTC, inclusive, and
+forward, hidden from the graph with its eye button, or removed. Hiding a graph
+does not change statistics, the reference period, or Excel data. Toggling
+visibility resets chart zoom. Optional start and end times are in UTC, inclusive, and
 can be specified to the second. Readings are selected by their start timestamp;
 an end time includes that exact instant, but not later fractions of a second.
 Leave a time blank to start at midnight or end at the last millisecond of that
@@ -56,8 +58,8 @@ values are rounded for display. Empty periods show no value statistics. This
 viewer is for exploration and cannot diagnose medical conditions or determine
 whether a spike is an artifact.
 
-Use **Export PNG** to save the current visible graph and legend, including all
-periods; zoom affects the image but not Excel or statistics.
+Use **Export PNG** to save the current visible graph and legend, including only
+shown periods; zoom affects the image but not Excel or statistics.
 Drag horizontally across the chart to zoom into a time interval. Hover over a
 point (or tap it on a touchscreen) to see its original value and UTC timestamp;
 use **Reset zoom** to return to the selected range. Changing the date, time,

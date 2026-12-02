@@ -30,10 +30,11 @@ export class ChartView {
   }
 
   setData(layers, metric, options, resetZoom = true) {
-    this.layers = layers;
+    this.layers = layers.filter((layer) => layer.visible !== false);
+    this.allHidden = layers.length > 0 && this.layers.length === 0;
     this.metric = metric;
     this.options = options;
-    const duration = Math.max(0, ...layers.map((layer) => layer.duration));
+    const duration = Math.max(0, ...this.layers.map((layer) => layer.duration));
     this.fullRange = [0, duration];
     if (resetZoom || !this.viewRange) {
       this.viewRange = [...this.fullRange];
@@ -52,7 +53,9 @@ export class ChartView {
     const hasPoints = this.layers.some((layer) => layer.points.length);
     this.canvas.hidden = !hasPoints;
     this.empty.hidden = hasPoints;
-    this.empty.textContent = "No readings for this measurement in the selected periods.";
+    this.empty.textContent = this.allHidden
+      ? "All periods are hidden. Show a period to view its graph."
+      : "No readings for this measurement in the selected periods.";
     this.reset.disabled = !hasPoints || (this.viewRange[0] === this.fullRange[0] && this.viewRange[1] === this.fullRange[1]);
     this.geometry = null;
     if (!hasPoints) return;
