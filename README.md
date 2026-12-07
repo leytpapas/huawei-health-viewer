@@ -6,6 +6,35 @@ time range. The browser reads the ZIP locally; no health data is uploaded or sav
 to a server. Closing or refreshing the page clears the in-memory data. The
 downloaded workbook is saved by your browser.
 
+## Gadgetbridge partial backup
+
+1. In Gadgetbridge, open **Data management → Export ZIP** and keep that backup.
+2. Load the Huawei Health ZIP and choose the Gadgetbridge backup alongside it.
+   In **Take it with you**, export the partial Gadgetbridge ZIP.
+3. In Gadgetbridge, open **Data management → Import ZIP**, select the generated
+   ZIP and verify the resulting data.
+
+**Import replaces Gadgetbridge's current database, devices and preferences.**
+Use a fresh backup and keep both original ZIPs as recovery copies; anything
+added to Gadgetbridge after the backup was taken will not be in the merged ZIP.
+The export uses the entire Huawei archive, not the chart's date range. It
+imports heart rate, resting heart rate, stress and blood oxygen only, replacing
+matching measurements with Huawei values. Sleep, steps, workouts, routes,
+VO₂ max and other Huawei data are not imported. The Huawei ZIP is not added
+as an attachment. Resting heart rate and oxygen display have not been verified on
+the tested device. Backup contents are processed locally, but downloaded ZIPs
+are unencrypted and should be stored securely.
+
+Only unencrypted Gadgetbridge database version 160 backups containing exactly
+one Huawei Watch GT 2 and one user are supported. Conflicting Huawei measurements
+or unsupported timestamps cause an explicit error instead of an incomplete ZIP.
+When both ZIPs are loaded, charts, statistics and Excel include supported
+Gadgetbridge measurements, including workout heart-rate samples. Huawei values
+take precedence at matching timestamps (for stress, matching end timestamps);
+identical Gadgetbridge values at the same timestamp are shown once. VO₂ max
+continues to come from Huawei only. Changing either source resets the chart
+periods to the available range.
+
 ## Run locally
 
 Requires Node.js 20.19+ or 22.12+.
@@ -36,7 +65,7 @@ The earliest-added remaining period is the reference regardless of layer
 order. Excel downloads all supported **raw** measurements for that period.
 Ranges with no observations are allowed but cannot be downloaded.
 
-Raw readings are never filtered or replaced. The optional dashed median trend
+Huawei raw readings are never filtered or replaced. The optional dashed median trend
 is enabled by default and shows the median of readings in each elapsed-time
 interval, one minute by default; change the interval or turn it off. A
 one-minute interval can still summarize multiple readings in that minute.

@@ -19,6 +19,12 @@ const linesInput = $("#show-lines");
 const compareStats = $("#compare-stats");
 const download = $("#download");
 const imageButton = $("#export-image");
+const gadgetbridgeFile = $("#gadgetbridge-file");
+const gadgetbridgeDropzone = $("#gadgetbridge-dropzone");
+const gadgetbridgeUploadStatus = $("#gadgetbridge-upload-status");
+const removeGadgetbridge = $("#remove-gadgetbridge");
+const gadgetbridgeExport = $("#gadgetbridge-export");
+const gadgetbridgeStatus = $("#gadgetbridge-status");
 const chart = new ChartView({
   canvas: $("#chart"), empty: $("#empty-chart"), tooltip: $("#chart-tooltip"),
   selection: $("#chart-selection"), feedback: $("#chart-feedback"), reset: $("#reset-zoom"),
@@ -36,6 +42,10 @@ let updateTimer;
 let descriptions = null;
 let descriptionError = "";
 let pendingFile = null;
+let gadgetbridgeBusy = false;
+let backupFile = null;
+let backupLoaded = false;
+let healthFiles = 0;
 
 for (const [index, metric] of METRICS.entries()) metricInput.add(new Option(metric.label, index));
 
@@ -51,6 +61,48 @@ function referencePeriod() {
 function updateDownloadState() {
   const reference = referencePeriod();
   download.disabled = downloadBusy || rangePending || !reference || !(results.get(reference.id)?.count);
+}
+
+function updateGadgetbridgeState() {
+  gadgetbridgeFile.disabled = gadgetbridgeBusy;
+  removeGadgetbridge.disabled = gadgetbridgeBusy;
+  removeGadgetbridge.hidden = !backupFile;
+  gadgetbridgeExport.disabled = gadgetbridgeBusy || !bounds || !backupLoaded;
+}
+
+function setGadgetbridgeUploadStatus(message, error = false) {
+  gadgetbridgeUploadStatus.textContent = message;
+  gadgetbridgeUploadStatus.classList.toggle("error", error);
+}
+
+function showTimeline(data, combined) {
+  bounds = data.bounds;
+  $("#data-summary").textContent = `${data.count.toLocaleString()} time-series rows · ${healthFiles} Huawei health data files${combined ? " · Gadgetbridge backup" : ""} · ${bounds[0]} to ${bounds[1]} UTC`;
+  periods = [];
+  results = new Map();
+  nextId = 1;
+  workspace.hidden = false;
+  addPeriod(bounds[0], bounds[1]);
+}
+
+function loadGadgetbridge() {
+  if (!backupFile || !bounds) return;
+  gadgetbridgeBusy = true;
+  backupLoaded = false;
+  workspace.hidden = true;
+  updateGadgetbridgeState();
+  setGadgetbridgeUploadStatus(`Reading ${backupFile.name} locally…`);
+  worker.postMessage({ type: "load-gadgetbridge", file: backupFile });
+}
+
+function chooseGadgetbridge(file) {
+  if (!file || gadgetbridgeBusy) return;
+  backupFile = file;
+  backupLoaded = false;
+  gadgetbridgeStatus.textContent = "";
+  updateGadgetbridgeState();
+  if (bounds) loadGadgetbridge();
+  else setGadgetbridgeUploadStatus(`Selected ${file.name}. Load a Huawei Health ZIP to combine the data.`);
 }
 
 function options() {
@@ -82,12 +134,22 @@ function loadFile(file) {
     passwordForm.hidden = true;
     passwordInput.value = "";
     pendingFile = null;
+    bounds = null;
+    gadgetbridgeBusy = false;
+    backupLoaded = false;
+    updateGadgetbridgeState();
+    gadgetbridgeStatus.textContent = `Processing failed: ${event.message || "worker error"}`;
     worker.terminate();
   };
   pendingFile = file;
   passwordForm.hidden = true;
   passwordInput.value = "";
   bounds = null;
+  gadgetbridgeBusy = false;
+  backupLoaded = false;
+  if (backupFile) setGadgetbridgeUploadStatus(`Selected ${backupFile.name}. Waiting for Huawei Health data.`);
+  gadgetbridgeStatus.textContent = "";
+  updateGadgetbridgeState();
   workspace.hidden = true;
   periods = [];
   results = new Map();
@@ -112,7 +174,7 @@ function handleMessage(data) {
     pendingFile = null;
     passwordForm.hidden = true;
     passwordInput.value = "";
-    bounds = data.bounds;
+    healthFiles = data.files;
     metricInput.value = "0";
     if (data.descriptionWorkbook) {
       try {
@@ -122,10 +184,28 @@ function handleMessage(data) {
       }
     }
     renderDescription();
-    $("#data-summary").textContent = `${data.count.toLocaleString()} time-series rows · ${data.files} health data files · ${bounds[0]} to ${bounds[1]} UTC`;
     setStatus("Export ready. All processing is local.");
-    workspace.hidden = false;
-    addPeriod(bounds[0], bounds[1]);
+    showTimeline(data, false);
+    updateGadgetbridgeState();
+    if (backupFile) loadGadgetbridge();
+  } else if (data.type === "gadgetbridge-loaded") {
+    gadgetbridgeBusy = false;
+    backupLoaded = true;
+    setGadgetbridgeUploadStatus(`${backupFile.name} loaded. Charts combine both sources.`);
+    showTimeline(data, true);
+    updateGadgetbridgeState();
+  } else if (data.type === "gadgetbridge-cleared") {
+    gadgetbridgeBusy = false;
+    setGadgetbridgeUploadStatus("");
+    showTimeline(data, false);
+    updateGadgetbridgeState();
+  } else if (data.type === "gadgetbridge-error") {
+    gadgetbridgeBusy = false;
+    backupLoaded = false;
+    backupFile = null;
+    setGadgetbridgeUploadStatus(`Could not read Gadgetbridge backup: ${data.message}`, true);
+    showTimeline(data, false);
+    updateGadgetbridgeState();
   } else if (data.type === "compare") {
     if (data.request !== request) return;
     results = new Map(data.periods.map((period) => [period.id, period]));
@@ -143,9 +223,24 @@ function handleMessage(data) {
     updateDownloadState();
     download.firstChild.textContent = "Download Excel ";
     setStatus(`Downloaded ${data.count.toLocaleString()} time-series rows.`);
+  } else if (data.type === "gadgetbridge-export") {
+    const now = new Date();
+    const two = (value) => String(value).padStart(2, "0");
+    const stamp = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
+    saveBlob(data.blob, `gadgetbridge_${stamp}.zip`);
+    gadgetbridgeBusy = false;
+    updateGadgetbridgeState();
+    const [heart, resting, oxygen, stress] = data.counts.map((count) => count.toLocaleString());
+    gadgetbridgeStatus.textContent = `Partial backup download started: ${heart} heart rate, ${resting} resting heart rate, ${stress} stress and ${oxygen} oxygen measurements. Other Huawei data was not imported.`;
   } else if (data.type === "error") {
     if (data.operation === "compare" && data.request !== request) return;
     if (data.operation === "download") downloadBusy = false;
+    if (data.operation === "gadgetbridge-export") {
+      gadgetbridgeBusy = false;
+      updateGadgetbridgeState();
+      gadgetbridgeStatus.textContent = `Export failed: ${data.message}`;
+      return;
+    }
     if (data.operation === "compare") {
       rangePending = false;
       results.clear();
@@ -452,6 +547,30 @@ function saveBlob(blob, filename) {
 }
 
 fileInput.addEventListener("change", () => { loadFile(fileInput.files[0]); fileInput.value = ""; });
+gadgetbridgeFile.addEventListener("change", () => {
+  chooseGadgetbridge(gadgetbridgeFile.files[0]);
+  gadgetbridgeFile.value = "";
+});
+removeGadgetbridge.addEventListener("click", () => {
+  const wasLoaded = backupLoaded;
+  backupFile = null;
+  backupLoaded = false;
+  gadgetbridgeStatus.textContent = "";
+  setGadgetbridgeUploadStatus("");
+  if (bounds && wasLoaded) {
+    gadgetbridgeBusy = true;
+    workspace.hidden = true;
+    worker.postMessage({ type: "clear-gadgetbridge" });
+  }
+  updateGadgetbridgeState();
+});
+gadgetbridgeExport.addEventListener("click", () => {
+  if (!worker || !bounds || !backupFile || !backupLoaded || gadgetbridgeBusy) return;
+  gadgetbridgeBusy = true;
+  updateGadgetbridgeState();
+  gadgetbridgeStatus.textContent = "Preparing the partial backup locally. Large exports may take a few minutes…";
+  worker.postMessage({ type: "gadgetbridge-export", file: backupFile });
+});
 passwordForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!pendingFile || !passwordInput.value) return;
@@ -467,9 +586,11 @@ $("#cancel-password").addEventListener("click", () => {
   passwordForm.hidden = true;
   setStatus("ZIP import cancelled.");
 });
-for (const event of ["dragenter", "dragover"]) dropzone.addEventListener(event, (e) => { e.preventDefault(); dropzone.classList.add("dragging"); });
-for (const event of ["dragleave", "drop"]) dropzone.addEventListener(event, (e) => { e.preventDefault(); dropzone.classList.remove("dragging"); });
-dropzone.addEventListener("drop", (event) => loadFile(event.dataTransfer.files[0]));
+for (const [zone, handler] of [[dropzone, loadFile], [gadgetbridgeDropzone, chooseGadgetbridge]]) {
+  for (const event of ["dragenter", "dragover"]) zone.addEventListener(event, (e) => { e.preventDefault(); zone.classList.add("dragging"); });
+  for (const event of ["dragleave", "drop"]) zone.addEventListener(event, (e) => { e.preventDefault(); zone.classList.remove("dragging"); });
+  zone.addEventListener("drop", (event) => handler(event.dataTransfer.files[0]));
+}
 $("#add-period").addEventListener("click", () => addPeriod());
 metricInput.addEventListener("change", () => { renderDescription(); updatePeriods(); });
 trendInput.addEventListener("change", () => { intervalInput.disabled = trendMode.disabled = !trendInput.checked; updatePeriods(); });
