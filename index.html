@@ -72,7 +72,8 @@
             <button id="download" type="button">Download Excel <span aria-hidden="true">↓</span></button>
             <div class="gadgetbridge-export">
               <h4>Gadgetbridge partial backup</h4>
-              <p>Choose both ZIPs above to export. Uses all Huawei measurements, regardless of chart periods. Adds heart rate, resting heart rate, stress and blood oxygen only; sleep, steps, workouts, routes, VO₂ max and other Huawei data are not imported.</p>
+              <p>Choose both ZIPs above to export. Uses all Huawei data, regardless of chart periods. Adds heart rate, resting heart rate, stress, blood oxygen and sleep stages; steps, workouts, routes, VO₂ max and other Huawei data are not imported.</p>
+              <p>Sleep sessions are inferred from consecutive recorded minutes, so gaps can split a session and adjacent sessions can be joined. When Huawei sleep records disagree, merged records take precedence.</p>
               <p class="gadgetbridge-warning"><strong>Import replaces data:</strong> Gadgetbridge Import ZIP overwrites its current database, devices and preferences. Use a fresh Gadgetbridge backup and keep both original ZIPs safe. Huawei measurements replace matching readings.</p>
               <p>Only unencrypted database version 160 backups with one Huawei Watch GT 2 and one user are supported. Verify your data in Gadgetbridge after importing.</p>
               <button id="gadgetbridge-export" type="button" disabled>Export Gadgetbridge ZIP</button>

@@ -1,4 +1,5 @@
 import { BlobReader, BlobWriter, ZipReader, ZipWriter } from "@zip.js/zip.js";
+import { mergeSleep } from "./gadgetbridge-sleep.js";
 
 const ACTIVITY_COLUMNS = ["HEART_RATE", "RESTING_HEART_RATE", "SPO"];
 
@@ -138,9 +139,9 @@ function measurements(rows) {
   return { intervals: [...intervals.values()], stress: [...byTime[3].values()], counts: byTime.map((values) => values.size) };
 }
 
-function mergeDatabase(SQL, bytes, rows) {
+function mergeDatabase(SQL, bytes, rows, sleepStages) {
   const data = measurements(rows);
-  if (!data.counts.some(Boolean)) throw new Error("No supported measurements to export");
+  if (!data.counts.some(Boolean) && !sleepStages.length) throw new Error("No supported measurements to export");
   const db = new SQL.Database(bytes);
   try {
     const [device, user] = validateDatabase(db);
@@ -179,6 +180,7 @@ function mergeDatabase(SQL, bytes, rows) {
       set.forEach((statement) => statement.free());
       stress.free();
     }
+    mergeSleep(db, device, user, sleepStages);
     db.run("COMMIT");
     if (db.exec("PRAGMA integrity_check")[0]?.values[0]?.[0] !== "ok") throw new Error("Merged database integrity check failed");
     return { bytes: db.export(), counts: data.counts };
@@ -187,11 +189,11 @@ function mergeDatabase(SQL, bytes, rows) {
   }
 }
 
-export async function mergeGadgetbridge(SQL, backup, rows) {
+export async function mergeGadgetbridge(SQL, backup, rows, sleepStages = []) {
   const reader = new ZipReader(new BlobReader(backup), { useWebWorkers: false });
   try {
     const { entries, database, bytes } = await backupEntries(reader);
-    const merged = mergeDatabase(SQL, bytes, rows);
+    const merged = mergeDatabase(SQL, bytes, rows, sleepStages);
     const writer = new ZipWriter(new BlobWriter(), { useWebWorkers: false });
     for (const entry of entries) {
       if (entry.directory) {

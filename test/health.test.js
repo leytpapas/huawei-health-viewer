@@ -52,6 +52,29 @@ test("reads supported files in ZIP and rejects invalid or incomplete archives", 
   await assert.rejects(readHealthZip(new Blob([corrupt])), /integrity check failed/);
 });
 
+test("collects sleep stages and prefers merged Huawei records regardless of file order", async () => {
+  const records = [
+    { mergedFlag: 1, samplePoints: [point("PROFESSIONAL_SLEEP_DEEP", "", one)] },
+    { mergedFlag: 0, samplePoints: [point("PROFESSIONAL_SLEEP_SHALLOW", "", one)] },
+    { mergedFlag: 0, samplePoints: [point("PROFESSIONAL_SLEEP_DREAM", "", one + 60000)] },
+    { samplePoints: [point("DYNAMIC_HEART_RATE", '{"bpm":72}', one)] },
+  ];
+  const zip = new Blob([zipSync({ "health detail data.json": strToU8(JSON.stringify(records)) })]);
+  const result = await readHealthZip(zip);
+  assert.deepEqual(result.sleepStages, [[one, 3], [one + 60000, 2]]);
+});
+
+test("keeps the timeline available when sleep records cannot be exported", async () => {
+  const records = [
+    { mergedFlag: 1, samplePoints: [point("PROFESSIONAL_SLEEP_DEEP", "", one)] },
+    { mergedFlag: 1, samplePoints: [point("PROFESSIONAL_SLEEP_SHALLOW", "", one)] },
+    { samplePoints: [point("DYNAMIC_HEART_RATE", '{"bpm":72}', one)] },
+  ];
+  const result = await readHealthZip(new Blob([zipSync({ "health detail data.json": strToU8(JSON.stringify(records)) })]));
+  assert.equal(result.rows.length, 1);
+  assert.match(result.sleepError, /conflicting/i);
+});
+
 test("reads the optional description workbook without counting it as health data", async () => {
   const json = JSON.stringify([{ samplePoints: [point("DYNAMIC_HEART_RATE", '{"bpm":72}', one)] }]);
   const name = "Health detail data & description/Health detail data-Data Field Description.xlsx";
@@ -70,7 +93,7 @@ test("reads the optional description workbook without counting it as health data
 });
 
 test("unlocks AES and ZipCrypto entries, including mixed archives and descriptions", async () => {
-  const json = JSON.stringify([{ samplePoints: [point("DYNAMIC_HEART_RATE", '{"bpm":72}', one)] }]);
+  const json = JSON.stringify([{ samplePoints: [point("DYNAMIC_HEART_RATE", '{"bpm":72}', one), point("PROFESSIONAL_SLEEP_DEEP", "", one)] }]);
   for (const zipCrypto of [false, true]) {
     const writer = new ZipWriter(new BlobWriter(), { useWebWorkers: false });
     await writer.add("health detail data.json", new TextReader(json), { password: "test-password", zipCrypto });
@@ -82,6 +105,7 @@ test("unlocks AES and ZipCrypto entries, including mixed archives and descriptio
     const result = await readHealthZip(archive, () => {}, "test-password");
     assert.equal(result.files, 2);
     assert.equal(result.rows.length, 1);
+    assert.deepEqual(result.sleepStages, [[one, 3]]);
     assert.equal(strFromU8(result.descriptionWorkbook), "example");
   }
 });

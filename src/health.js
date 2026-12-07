@@ -24,6 +24,14 @@ const SPECS = {
   VO2MAX: [4, ["vo2Max"]],
 };
 
+const SLEEP_STAGES = {
+  PROFESSIONAL_SLEEP_SHALLOW: 1,
+  PROFESSIONAL_SLEEP_DREAM: 2,
+  PROFESSIONAL_SLEEP_DEEP: 3,
+  PROFESSIONAL_SLEEP_WAKE: 4,
+  PROFESSIONAL_SLEEP_NOON: 5,
+};
+
 const MAX_FILE_BYTES = 256 * 1024 * 1024;
 const MAX_DESCRIPTION_BYTES = 8 * 1024 * 1024;
 const MAX_DIRECTORY_BYTES = 64 * 1024 * 1024;
@@ -189,6 +197,7 @@ export async function readHealthZip(file, progress = () => {}, password) {
   const expectedFiles = await validateZip(file);
   if ([...expectedFiles.values()].some((entry) => entry.encrypted) && !password) throw new ZipPasswordError();
   const intervals = new Map();
+  const sleep = new Map();
   let files = 0;
   let completed = 0;
   let seen = 0;
@@ -204,7 +213,21 @@ export async function readHealthZip(file, progress = () => {}, password) {
     } else {
       try {
         const text = new TextDecoder("utf-8", { fatal: true }).decode(data).replace(/^\uFEFF/, "");
-        seen += addRecords(intervals, JSON.parse(text));
+        const records = JSON.parse(text);
+        seen += addRecords(intervals, records);
+        for (const record of records) {
+          for (const point of record.samplePoints ?? []) {
+            if (!Object.hasOwn(SLEEP_STAGES, point?.key)) continue;
+            const stage = SLEEP_STAGES[point.key];
+            const priority = record.mergedFlag === 1 ? 1 : 0;
+            const previous = sleep.get(point.startTime);
+            if (!previous || priority > previous.priority) {
+              sleep.set(point.startTime, { end: point.endTime, priority, stage, conflict: false });
+            } else if (priority === previous.priority) {
+              if (point.endTime !== previous.end || previous.stage !== stage) previous.conflict = true;
+            }
+          }
+        }
       } catch (error) {
         throw new Error(`${name}: ${error.message}`);
       }
@@ -309,7 +332,16 @@ export async function readHealthZip(file, progress = () => {}, password) {
   if (processed !== files + descriptionFiles || expectedFiles.size) throw new Error("The ZIP contains incomplete health data files");
   if (!seen) throw new Error("No supported measurements found in the health detail data");
   const rows = finishRows(intervals);
-  return { rows, files, seen, descriptionWorkbook };
+  let sleepError = "";
+  const sleepStages = [...sleep.entries()].map(([start, sample]) => {
+    if (!Number.isSafeInteger(start) || start < 0 || start % 60000 ||
+        sample.end !== start + 60000 || sample.end / 1000 > 2147483647) {
+      sleepError ||= "Huawei sleep stage has an unsupported interval";
+    }
+    if (sample.conflict) sleepError ||= "Conflicting Huawei sleep stages have the same priority";
+    return [start, sample.stage];
+  }).sort((a, b) => a[0] - b[0]);
+  return { rows, sleepStages, sleepError, files, seen, descriptionWorkbook };
 }
 
 export function dateBounds(rows) {

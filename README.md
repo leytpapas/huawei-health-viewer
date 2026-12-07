@@ -18,8 +18,12 @@ downloaded workbook is saved by your browser.
 Use a fresh backup and keep both original ZIPs as recovery copies; anything
 added to Gadgetbridge after the backup was taken will not be in the merged ZIP.
 The export uses the entire Huawei archive, not the chart's date range. It
-imports heart rate, resting heart rate, stress and blood oxygen only, replacing
-matching measurements with Huawei values. Sleep, steps, workouts, routes,
+imports heart rate, resting heart rate, stress, blood oxygen and sleep stages,
+replacing overlapping Gadgetbridge readings with Huawei values. Sleep sessions
+are inferred from consecutive stage minutes; missing minutes can split sessions
+and adjacent sessions can be joined. When Huawei sleep records disagree,
+records marked as merged take precedence; unresolved same-priority conflicts
+cause an export error. Steps, workouts, routes,
 VO₂ max and other Huawei data are not imported. The Huawei ZIP is not added
 as an attachment. Resting heart rate and oxygen display have not been verified on
 the tested device. Backup contents are processed locally, but downloaded ZIPs

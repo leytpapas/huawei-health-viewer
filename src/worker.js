@@ -7,6 +7,8 @@ import { combineTimelineRows, mergeGadgetbridge, readGadgetbridgeRows } from "./
 
 let rows = null;
 let huaweiRows = null;
+let huaweiSleepStages = null;
+let huaweiSleepError = "";
 let bounds = null;
 
 self.onmessage = async ({ data }) => {
@@ -14,12 +16,16 @@ self.onmessage = async ({ data }) => {
     if (data.type === "load") {
       rows = null;
       huaweiRows = null;
+      huaweiSleepStages = null;
+      huaweiSleepError = "";
       bounds = null;
       const result = await readHealthZip(data.file, ({ files }) => {
         self.postMessage({ type: "progress", message: `Reading health data… ${files} files processed` });
       }, data.password);
       rows = result.rows;
       huaweiRows = result.rows;
+      huaweiSleepStages = result.sleepStages;
+      huaweiSleepError = result.sleepError;
       bounds = dateBounds(rows);
       self.postMessage({ type: "loaded", bounds, count: rows.length, files: result.files, seen: result.seen, descriptionWorkbook: result.descriptionWorkbook });
     } else if (data.type === "load-gadgetbridge") {
@@ -65,8 +71,9 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ type: "download", blob: createExcel(selected), count: selected.length, start: data.start, end: data.end });
     } else if (data.type === "gadgetbridge-export") {
       if (!rows) throw new Error("Choose a Huawei ZIP first");
+      if (huaweiSleepError) throw new Error(huaweiSleepError);
       const SQL = await initSqlJs({ locateFile: () => wasmUrl });
-      const result = await mergeGadgetbridge(SQL, data.file, huaweiRows);
+      const result = await mergeGadgetbridge(SQL, data.file, huaweiRows, huaweiSleepStages);
       self.postMessage({ type: "gadgetbridge-export", ...result });
     } else {
       throw new Error("Unknown request");

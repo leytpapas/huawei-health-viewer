@@ -231,7 +231,7 @@ function handleMessage(data) {
     gadgetbridgeBusy = false;
     updateGadgetbridgeState();
     const [heart, resting, oxygen, stress] = data.counts.map((count) => count.toLocaleString());
-    gadgetbridgeStatus.textContent = `Partial backup download started: ${heart} heart rate, ${resting} resting heart rate, ${stress} stress and ${oxygen} oxygen measurements. Other Huawei data was not imported.`;
+    gadgetbridgeStatus.textContent = `Partial backup download started: ${heart} heart rate, ${resting} resting heart rate, ${stress} stress and ${oxygen} oxygen measurements, plus sleep stages. Other Huawei data was not imported.`;
   } else if (data.type === "error") {
     if (data.operation === "compare" && data.request !== request) return;
     if (data.operation === "download") downloadBusy = false;
